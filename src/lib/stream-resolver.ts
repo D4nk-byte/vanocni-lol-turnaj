@@ -49,12 +49,12 @@ interface StreamCacheEntry {
   checkedAt: number;
 }
 
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 90_000; // 90 seconds to avoid rate-limit flickering
 const streamCache = new Map<string, StreamCacheEntry>();
 
 async function fetchTextWithTimeout(
   url: string,
-  timeoutMs = 5000
+  timeoutMs = 5500
 ): Promise<string | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -64,7 +64,7 @@ async function fetchTextWithTimeout(
       cache: "no-store",
       headers: {
         "User-Agent":
-          "Mozilla/5.0 (compatible; VanocniLoLTurnajBot/1.0; +https://github.com)",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
         Accept: "text/html,text/plain,*/*",
       },
     });
@@ -77,20 +77,12 @@ async function fetchTextWithTimeout(
   }
 }
 
-/**
- * Extracts <meta property="og:image" content="..."> or twitter:image from any page HTML.
- * Works across Twitch, YouTube, Kick, and most streaming platforms.
- */
-export async function fetchOgImage(pageUrl: string): Promise<string> {
-  const html = await fetchTextWithTimeout(pageUrl, 5000);
-  if (!html) return "";
-
+function extractOgImageFromHtml(html: string): string {
   const patterns = [
     /<meta[^>]+property=["']og:image["'][^>]+content=["'](https?:\/\/[^"']+)["']/i,
     /<meta[^>]+content=["'](https?:\/\/[^"']+)["'][^>]+property=["']og:image["']/i,
     /<meta[^>]+name=["']twitter:image["'][^>]+content=["'](https?:\/\/[^"']+)["']/i,
   ];
-
   for (const rx of patterns) {
     const match = html.match(rx);
     if (match?.[1]) {
@@ -100,9 +92,22 @@ export async function fetchOgImage(pageUrl: string): Promise<string> {
   return "";
 }
 
+export async function fetchOgImage(pageUrl: string): Promise<string> {
+  const html = await fetchTextWithTimeout(pageUrl, 5500);
+  if (!html) return "";
+  return extractOgImageFromHtml(html);
+}
+
+/**
+ * Reliable Twitch live status, avatar, and title detection:
+ * 1. Fetches Twitch channel HTML directly ("isLiveBroadcast":true + og:image) — no 3rd party rate limits.
+ * 2. Cross-checks / falls back to decapi.me if needed.
+ * 3. Never flips a streamer to Offline on transient network errors or timeouts!
+ */
 export async function fetchTwitchChannelInfo(
   channel: string,
-  streamUrl?: string
+  streamUrl?: string,
+  fallbackIsLive?: boolean
 ): Promise<{ isLive: boolean; avatarUrl: string; title: string } | null> {
   const clean = channel.toLowerCase().replace(/[^a-z0-9_]/g, "");
   if (!clean) return null;
@@ -115,52 +120,82 @@ export async function fetchTwitchChannelInfo(
     cached.avatarUrl !== ""
   ) {
     return {
-      isLive: Boolean(cached.isLive),
+      isLive: cached.isLive ?? fallbackIsLive ?? false,
       avatarUrl: cached.avatarUrl,
       title: cached.title,
     };
   }
 
-  const [uptime, decapiAvatar, title] = await Promise.all([
-    fetchTextWithTimeout(`https://decapi.me/twitch/uptime/${clean}`, 5000),
-    fetchTextWithTimeout(`https://decapi.me/twitch/avatar/${clean}`, 5000),
-    fetchTextWithTimeout(`https://decapi.me/twitch/title/${clean}`, 5000),
+  const twitchUrl = streamUrl || `https://www.twitch.tv/${clean}`;
+  const [twitchHtml, decapiUptime, decapiTitle] = await Promise.all([
+    fetchTextWithTimeout(twitchUrl, 5500),
+    fetchTextWithTimeout(`https://decapi.me/twitch/uptime/${clean}`, 4500),
+    fetchTextWithTimeout(`https://decapi.me/twitch/title/${clean}`, 4500),
   ]);
 
-  let avatarUrl =
-    decapiAvatar && /^https?:\/\//i.test(decapiAvatar) ? decapiAvatar : "";
+  // 1. Determine live status with explicit 3-state logic (true / false / unknown)
+  let detectedLive: boolean | null = null;
 
-  // Fallback directly to Twitch's own og:image if decapi timed out or returned non-URL
-  if (!avatarUrl) {
-    avatarUrl = await fetchOgImage(
-      streamUrl || `https://www.twitch.tv/${clean}`
-    );
+  if (twitchHtml && twitchHtml.includes('"isLiveBroadcast":true')) {
+    detectedLive = true;
+  } else if (decapiUptime !== null && decapiUptime.length > 0) {
+    const lower = decapiUptime.toLowerCase();
+    if (lower.includes("offline")) {
+      detectedLive = false;
+    } else if (
+      !lower.includes("not found") &&
+      !lower.includes("error") &&
+      !lower.includes("too many") &&
+      !lower.includes("rate limit") &&
+      !lower.includes("<!doctype") &&
+      !lower.includes("<html")
+    ) {
+      // Valid uptime string like "2 hours, 15 minutes"
+      detectedLive = true;
+    }
+  } else if (twitchHtml && twitchHtml.includes("og:title")) {
+    // Valid Twitch page loaded and did NOT contain isLiveBroadcast:true
+    detectedLive = false;
   }
 
-  if (uptime === null && !avatarUrl) return null;
+  // If network checks were inconclusive (null), preserve last known state so it never flickers offline!
+  const finalIsLive =
+    detectedLive !== null
+      ? detectedLive
+      : cached?.isLive ?? fallbackIsLive ?? false;
 
-  const isLive =
-    uptime !== null &&
-    uptime.length > 0 &&
-    !uptime.toLowerCase().includes("offline") &&
-    !uptime.toLowerCase().includes("not found") &&
-    !uptime.toLowerCase().includes("error");
+  // 2. Avatar: Twitch HTML og:image first, then decapi fallback, then cached
+  let avatarUrl = twitchHtml ? extractOgImageFromHtml(twitchHtml) : "";
+  if (!avatarUrl) {
+    const decapiAvatar = await fetchTextWithTimeout(
+      `https://decapi.me/twitch/avatar/${clean}`,
+      4500
+    );
+    if (decapiAvatar && /^https?:\/\//i.test(decapiAvatar)) {
+      avatarUrl = decapiAvatar;
+    }
+  }
+  if (!avatarUrl && cached?.avatarUrl) {
+    avatarUrl = cached.avatarUrl;
+  }
 
+  // 3. Title
   const cleanTitle =
-    title &&
-    !title.toLowerCase().includes("not found") &&
-    !title.toLowerCase().includes("error")
-      ? title
-      : "";
+    decapiTitle &&
+    !decapiTitle.toLowerCase().includes("not found") &&
+    !decapiTitle.toLowerCase().includes("error") &&
+    !decapiTitle.toLowerCase().includes("<!doctype")
+      ? decapiTitle
+      : cached?.title || "";
 
   streamCache.set(cacheKey, {
-    isLive,
+    isLive: finalIsLive,
     avatarUrl,
     title: cleanTitle,
     checkedAt: Date.now(),
   });
 
-  return { isLive, avatarUrl, title: cleanTitle };
+  return { isLive: finalIsLive, avatarUrl, title: cleanTitle };
 }
 
 export async function fetchGenericAvatar(streamUrl: string): Promise<string> {
@@ -180,7 +215,7 @@ export async function fetchGenericAvatar(streamUrl: string): Promise<string> {
 }
 
 /**
- * Automatically enriches streamers with real-time Twitch LIVE status,
+ * Automatically enriches streamers with reliable Twitch LIVE status,
  * channel avatar (Twitch / YouTube / Kick / any site via og:image), and stream title.
  */
 export async function enrichStreamersLiveStatus(
@@ -196,7 +231,8 @@ export async function enrichStreamersLiveStatus(
       if (s.platform === "TWITCH" || parsed.platform === "TWITCH") {
         const info = await fetchTwitchChannelInfo(
           parsed.channelName,
-          s.stream_url
+          s.stream_url,
+          s.is_live
         );
         if (info) {
           return {
