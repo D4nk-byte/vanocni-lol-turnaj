@@ -10,17 +10,20 @@ import {
   Pencil,
   Save,
 } from "lucide-react";
-import type { CustomPage } from "@/lib/types";
+import type { CustomPage, TournamentSettings } from "@/lib/types";
+import { PLAYER_RANKS } from "@/lib/constants";
 import { RichContent } from "../RichContent";
 
 interface PagesEditorSectionProps {
   pages: CustomPage[];
+  settings: TournamentSettings;
   onReload: () => Promise<void>;
   showToast: (text: string, type?: "success" | "error") => void;
 }
 
 export function PagesEditorSection({
   pages,
+  settings,
   onReload,
   showToast,
 }: PagesEditorSectionProps) {
@@ -278,6 +281,38 @@ export function PagesEditorSection({
                     <CalendarPlus className="h-3 w-3" />
                     + Změna (datum)
                   </button>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        insertSnippet(`[rank:${e.target.value}]`);
+                        e.target.value = "";
+                      }
+                    }}
+                    className="rounded-lg border border-purple-400/50 bg-purple-500/15 px-2 py-1 font-semibold text-purple-200 outline-none"
+                    title="Vloží barevný odznak ranku s ikonkou"
+                  >
+                    <option value="" className="bg-slate-900 text-slate-300">
+                      + Vložit rank...
+                    </option>
+                    {PLAYER_RANKS.map((r) => (
+                      <option
+                        key={r.value}
+                        value={r.label}
+                        className="bg-slate-900 text-white"
+                      >
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => insertSnippet("\n[bodovani]\n")}
+                    className="rounded-lg border border-[#C89B3C]/60 bg-[#C89B3C]/15 px-2 py-1 font-semibold text-amber-200 hover:bg-[#C89B3C]/25"
+                    title="Vloží celou aktuální tabulku bodového ohodnocení ranků"
+                  >
+                    + Tabulka bodování
+                  </button>
                 </div>
               </div>
 
@@ -316,7 +351,7 @@ export function PagesEditorSection({
                 <p className="mt-1 text-sm text-sky-100/80">{subtitle}</p>
               )}
               <div className="mt-5 border-t border-slate-800/80 pt-4">
-                <RichContent content={content} />
+                <RichContent content={content} settings={settings} />
               </div>
             </div>
           )}

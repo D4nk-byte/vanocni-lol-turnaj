@@ -68,7 +68,7 @@ export function CustomPageView({ page, settings }: CustomPageViewProps) {
         {/* Editable Body Content */}
         <article className="hextech-card mt-6 rounded-3xl border border-[#C89B3C]/30 px-6 py-7 sm:px-10 sm:py-9">
           {page.content.trim() ? (
-            <RichContent content={page.content} />
+            <RichContent content={page.content} settings={settings} />
           ) : (
             <p className="text-center text-sm text-slate-400">
               Obsah této stránky se připravuje.

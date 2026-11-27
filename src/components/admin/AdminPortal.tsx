@@ -411,6 +411,7 @@ export function AdminPortal({
           {activeTab === "pages" && (
             <PagesEditorSection
               pages={data.pages ?? []}
+              settings={data.settings}
               onReload={loadAdminData}
               showToast={showToast}
             />

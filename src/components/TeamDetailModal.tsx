@@ -87,6 +87,20 @@ export function TeamDetailModal({ team, settings, onClose }: TeamDetailModalProp
                     ? "hráči"
                     : "hráčů"}
                 </span>
+
+                {elo?.status === "OVER_CAP" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/70 bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-bold text-rose-200">
+                    <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
+                    Moc vysoké elo ({formatPoints(elo.totalPoints)} b.)
+                  </span>
+                )}
+
+                {elo?.status === "OFFROLE" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/70 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-300" />
+                    Offrole ({formatPoints(elo.totalPoints)} b.)
+                  </span>
+                )}
               </div>
               <h2
                 id="team-modal-title"
