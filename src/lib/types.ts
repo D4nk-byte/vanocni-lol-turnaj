@@ -1,0 +1,112 @@
+export type TournamentMode = "PRE_TOURNAMENT" | "LIVE";
+
+export type PlayerRole = "TOP" | "JUNGLE" | "MID" | "ADC" | "SUPPORT" | "SUB";
+
+export type PlayerRank =
+  | "UNRANKED"
+  | "IRON"
+  | "BRONZE"
+  | "SILVER"
+  | "GOLD"
+  | "PLATINUM"
+  | "EMERALD"
+  | "DIAMOND"
+  | "MASTER"
+  | "GRANDMASTER"
+  | "CHALLENGER";
+
+export type MatchStatus = "SCHEDULED" | "LIVE" | "FINISHED";
+
+export type RankPointsMap = Record<PlayerRank, number>;
+
+export interface PublicTextsMap {
+  edition_badge: string;
+  status_pre_badge: string;
+  status_live_badge: string;
+  stat_teams_label: string;
+  stat_players_label: string;
+  refresh_button: string;
+  tab_bracket: string;
+  tab_teams: string;
+  teams_heading: string;
+  teams_description: string;
+  teams_empty_title: string;
+  teams_empty_description: string;
+  team_card_cta: string;
+  bracket_empty_title: string;
+  bracket_empty_description: string;
+  champion_badge: string;
+  sponsors_eyebrow: string;
+  sponsors_heading: string;
+  footer_tagline: string;
+}
+
+export interface TournamentSettings {
+  id: number;
+  name: string;
+  subtitle: string;
+  mode: TournamentMode;
+  elo_offrole_threshold: number;
+  elo_max_threshold: number;
+  rank_points: RankPointsMap;
+  custom_texts: PublicTextsMap;
+  updated_at: string;
+}
+
+export interface Player {
+  id: number;
+  team_id: number;
+  riot_id: string;
+  role: PlayerRole;
+  rank: PlayerRank;
+  profile_url: string;
+  custom_points: number | null;
+  created_at: string;
+}
+
+export interface Team {
+  id: number;
+  name: string;
+  tag: string;
+  color: string;
+  logo_url: string;
+  seed_order: number;
+  created_at: string;
+  players: Player[];
+}
+
+export interface Match {
+  id: number;
+  round: number;
+  position: number;
+  round_name: string;
+  best_of: number;
+  team1_id: number | null;
+  team2_id: number | null;
+  score1: number;
+  score2: number;
+  status: MatchStatus;
+  winner_id: number | null;
+  next_match_id: number | null;
+  next_match_slot: number | null;
+  scheduled_time: string;
+  created_at: string;
+}
+
+export interface Sponsor {
+  id: number;
+  name: string;
+  website_url: string;
+  icon_url: string;
+  emoji: string;
+  tier: string;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface TournamentData {
+  settings: TournamentSettings;
+  teams: Team[];
+  matches: Match[];
+  sponsors: Sponsor[];
+}

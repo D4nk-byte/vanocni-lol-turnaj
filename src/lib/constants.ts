@@ -1,0 +1,240 @@
+import type {
+  MatchStatus,
+  Player,
+  PlayerRank,
+  PlayerRole,
+  PublicTextsMap,
+  RankPointsMap,
+} from "./types";
+
+export const PLAYER_ROLES: { value: PlayerRole; label: string; shortLabel: string; order: number }[] = [
+  { value: "TOP", label: "Top", shortLabel: "TOP", order: 1 },
+  { value: "JUNGLE", label: "Jungle", shortLabel: "JGL", order: 2 },
+  { value: "MID", label: "Mid", shortLabel: "MID", order: 3 },
+  { value: "ADC", label: "ADC", shortLabel: "ADC", order: 4 },
+  { value: "SUPPORT", label: "Support", shortLabel: "SUP", order: 5 },
+  { value: "SUB", label: "Náhradník", shortLabel: "SUB", order: 6 },
+];
+
+export const ROLE_ORDER: Record<PlayerRole, number> = {
+  TOP: 1,
+  JUNGLE: 2,
+  MID: 3,
+  ADC: 4,
+  SUPPORT: 5,
+  SUB: 6,
+};
+
+export const ROLE_LABELS: Record<PlayerRole, string> = {
+  TOP: "Top",
+  JUNGLE: "Jungle",
+  MID: "Mid",
+  ADC: "ADC",
+  SUPPORT: "Support",
+  SUB: "Náhradník",
+};
+
+export interface RankMeta {
+  value: PlayerRank;
+  label: string;
+  bgClass: string;
+  textClass: string;
+  borderClass: string;
+  dotColor: string;
+}
+
+export const PLAYER_RANKS: RankMeta[] = [
+  {
+    value: "UNRANKED",
+    label: "Unranked",
+    bgClass: "bg-slate-800/80",
+    textClass: "text-slate-300",
+    borderClass: "border-slate-600/60",
+    dotColor: "#94A3B8",
+  },
+  {
+    value: "IRON",
+    label: "Iron",
+    bgClass: "bg-stone-800/85",
+    textClass: "text-stone-300",
+    borderClass: "border-stone-500/60",
+    dotColor: "#78716C",
+  },
+  {
+    value: "BRONZE",
+    label: "Bronze",
+    bgClass: "bg-amber-950/85",
+    textClass: "text-amber-300",
+    borderClass: "border-amber-700/70",
+    dotColor: "#B45309",
+  },
+  {
+    value: "SILVER",
+    label: "Silver",
+    bgClass: "bg-slate-700/80",
+    textClass: "text-slate-100",
+    borderClass: "border-slate-400/60",
+    dotColor: "#CBD5E1",
+  },
+  {
+    value: "GOLD",
+    label: "Gold",
+    bgClass: "bg-yellow-950/80",
+    textClass: "text-yellow-300",
+    borderClass: "border-yellow-500/70",
+    dotColor: "#EAB308",
+  },
+  {
+    value: "PLATINUM",
+    label: "Platinum",
+    bgClass: "bg-cyan-950/80",
+    textClass: "text-cyan-200",
+    borderClass: "border-cyan-500/60",
+    dotColor: "#22D3EE",
+  },
+  {
+    value: "EMERALD",
+    label: "Emerald",
+    bgClass: "bg-emerald-950/80",
+    textClass: "text-emerald-300",
+    borderClass: "border-emerald-500/70",
+    dotColor: "#10B981",
+  },
+  {
+    value: "DIAMOND",
+    label: "Diamond",
+    bgClass: "bg-indigo-950/85",
+    textClass: "text-indigo-200",
+    borderClass: "border-indigo-400/70",
+    dotColor: "#818CF8",
+  },
+  {
+    value: "MASTER",
+    label: "Master",
+    bgClass: "bg-purple-950/85",
+    textClass: "text-purple-200",
+    borderClass: "border-purple-400/70",
+    dotColor: "#C084FC",
+  },
+  {
+    value: "GRANDMASTER",
+    label: "Grandmaster",
+    bgClass: "bg-rose-950/85",
+    textClass: "text-rose-200",
+    borderClass: "border-rose-500/70",
+    dotColor: "#FB7185",
+  },
+  {
+    value: "CHALLENGER",
+    label: "Challenger",
+    bgClass: "bg-gradient-to-r from-amber-500/25 via-sky-500/25 to-amber-500/25",
+    textClass: "text-amber-200",
+    borderClass: "border-amber-400/80",
+    dotColor: "#F59E0B",
+  },
+];
+
+export const RANK_MAP: Record<PlayerRank, RankMeta> = Object.fromEntries(
+  PLAYER_RANKS.map((r) => [r.value, r])
+) as Record<PlayerRank, RankMeta>;
+
+export const MATCH_STATUS_META: Record<
+  MatchStatus,
+  { label: string; bgClass: string; textClass: string; borderClass: string }
+> = {
+  SCHEDULED: {
+    label: "Plánováno",
+    bgClass: "bg-slate-800/80",
+    textClass: "text-slate-300",
+    borderClass: "border-slate-600/60",
+  },
+  LIVE: {
+    label: "Probíhá",
+    bgClass: "bg-rose-500/20",
+    textClass: "text-rose-300",
+    borderClass: "border-rose-500/60",
+  },
+  FINISHED: {
+    label: "Dohráno",
+    bgClass: "bg-emerald-500/15",
+    textClass: "text-emerald-300",
+    borderClass: "border-emerald-500/50",
+  },
+};
+
+export const TEAM_COLOR_PRESETS = [
+  "#38BDF8",
+  "#C89B3C",
+  "#A855F7",
+  "#EF4444",
+  "#10B981",
+  "#F59E0B",
+  "#EC4899",
+  "#6366F1",
+];
+
+export function getRoundLabel(round: number, totalRounds: number): string {
+  const remaining = totalRounds - round;
+  if (remaining === 0) return "Finále";
+  if (remaining === 1) return "Semifinále";
+  if (remaining === 2) return "Čtvrtfinále";
+  if (remaining === 3) return "Osmifinále";
+  return `${round}. kolo`;
+}
+
+export const DEFAULT_RANK_POINTS: RankPointsMap = {
+  UNRANKED: 3.0,
+  IRON: 1.0,
+  BRONZE: 2.0,
+  SILVER: 3.0,
+  GOLD: 4.0,
+  PLATINUM: 5.0,
+  EMERALD: 6.0,
+  DIAMOND: 7.0,
+  MASTER: 8.5,
+  GRANDMASTER: 9.5,
+  CHALLENGER: 10.5,
+};
+
+export function getPlayerPoints(
+  player: Pick<Player, "rank" | "custom_points">,
+  rankPoints: RankPointsMap
+): number {
+  if (
+    player.custom_points !== null &&
+    player.custom_points !== undefined &&
+    Number.isFinite(player.custom_points)
+  ) {
+    return player.custom_points;
+  }
+  return rankPoints[player.rank] ?? DEFAULT_RANK_POINTS[player.rank] ?? 0;
+}
+
+export function formatPoints(value: number): string {
+  return value.toFixed(2).replace(".", ",");
+}
+
+export const DEFAULT_PUBLIC_TEXTS: PublicTextsMap = {
+  edition_badge: "Winterblessed Edition",
+  status_pre_badge: "Registrace / Čeká se na start",
+  status_live_badge: "Turnaj probíhá",
+  stat_teams_label: "Týmů",
+  stat_players_label: "Hráčů",
+  refresh_button: "Obnovit",
+  tab_bracket: "Pavouk a výsledky",
+  tab_teams: "Přihlášené týmy",
+  teams_heading: "Přihlášené týmy",
+  teams_description:
+    "Kliknutím na libovolný tým zobrazíte kompletní soupisku, role, ranky a odkazy na profily hráčů.",
+  teams_empty_title: "Zatím nejsou přihlášeny žádné týmy",
+  teams_empty_description:
+    "Jakmile budou týmy zapsány, objeví se přehledně na této stránce.",
+  team_card_cta: "Soupiska",
+  bracket_empty_title: "Pavouk se právě připravuje",
+  bracket_empty_description:
+    "Zápasy zatím nebyly zveřejněny. Sledujte tuto stránku pro aktuální rozpis.",
+  champion_badge: "Vítěz turnaje",
+  sponsors_eyebrow: "Podpora turnaje",
+  sponsors_heading: "Partneři a sponzoři",
+  footer_tagline: "GL & HF na Vyvolávačově žlebu",
+};

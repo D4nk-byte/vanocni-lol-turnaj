@@ -1,0 +1,224 @@
+@import "tailwindcss";
+
+:root {
+  --hextech-bg: #091428;
+  --hextech-surface: #0e1e36;
+  --hextech-gold: #c89b3c;
+  --hextech-gold-light: #f0e6d2;
+  --winter-ice: #38bdf8;
+  --winter-frost: #bae6fd;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--hextech-bg);
+    color: #e2e8f0;
+    font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-cinzel), Georgia, serif;
+}
+
+.hextech-card {
+  background: linear-gradient(
+    145deg,
+    rgba(13, 28, 52, 0.8) 0%,
+    rgba(7, 17, 34, 0.88) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(200, 155, 60, 0.28);
+  box-shadow:
+    0 12px 32px -12px rgba(2, 6, 23, 0.8),
+    inset 0 1px 0 0 rgba(186, 230, 253, 0.12);
+}
+
+.hextech-card-hover {
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.hextech-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(200, 155, 60, 0.68);
+  box-shadow:
+    0 16px 38px -12px rgba(2, 6, 23, 0.9),
+    0 0 26px -6px rgba(56, 189, 248, 0.28),
+    inset 0 1px 0 0 rgba(240, 230, 210, 0.22);
+}
+
+.hextech-gold-text {
+  background: linear-gradient(180deg, #f8ecc9 0%, #c89b3c 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* --- Background Skin & Particle Animations --- */
+
+@keyframes slowZoom {
+  0% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(-1%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+}
+
+.animate-slow-zoom {
+  animation: slowZoom 36s ease-in-out infinite;
+}
+
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(20px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-14px, 112vh, 0) rotate(360deg);
+  }
+}
+
+@keyframes blizzard {
+  0% {
+    transform: translate3d(-10vw, -10vh, 0);
+  }
+  100% {
+    transform: translate3d(38vw, 112vh, 0);
+  }
+}
+
+@keyframes emberRise {
+  0% {
+    transform: translate3d(0, 108vh, 0) scale(0.7);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(32px, -8vh, 0) scale(1.2);
+    opacity: 0;
+  }
+}
+
+@keyframes auroraShift {
+  0%,
+  100% {
+    transform: translateX(-8%) skewX(-12deg) scaleY(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateX(8%) skewX(-6deg) scaleY(1.15);
+    opacity: 0.62;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes chimeFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.95);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(16px, -28px, 0) scale(1.15);
+    opacity: 0.85;
+  }
+}
+
+.snowflake {
+  position: fixed;
+  top: -14px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(240, 249, 255, 0.95) 0%,
+    rgba(186, 230, 253, 0.22) 70%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation-name: snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.blizzard-flake {
+  position: fixed;
+  top: -14px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(186, 230, 253, 0.3));
+  pointer-events: none;
+  animation-name: blizzard;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.ember-spark {
+  position: fixed;
+  top: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation-name: emberRise;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.aurora-ribbon {
+  animation: auroraShift 14s ease-in-out infinite;
+}
+
+.twinkle-star {
+  animation: twinkle 3.6s ease-in-out infinite;
+}
+
+.chime-orb {
+  animation: chimeFloat 7s ease-in-out infinite;
+}
+
+/* Custom slim scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(9, 20, 40, 0.7);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 155, 60, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(200, 155, 60, 0.6);
+}

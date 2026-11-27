@@ -1,0 +1,935 @@
+import { DatabaseSync } from "node:sqlite";
+import fs from "fs";
+import path from "path";
+import type {
+  Match,
+  MatchStatus,
+  Player,
+  PlayerRank,
+  PlayerRole,
+  PublicTextsMap,
+  RankPointsMap,
+  Sponsor,
+  Team,
+  TournamentData,
+  TournamentMode,
+  TournamentSettings,
+} from "./types";
+import {
+  DEFAULT_PUBLIC_TEXTS,
+  DEFAULT_RANK_POINTS,
+  getRoundLabel,
+  ROLE_ORDER,
+} from "./constants";
+import { seedInitialData } from "./seed";
+
+const globalForDb = globalThis as unknown as {
+  __tournamentDb?: DatabaseSync;
+};
+
+function toPlain<T>(row: unknown): T {
+  return { ...(row as Record<string, unknown>) } as T;
+}
+
+function toPlainArray<T>(rows: unknown[]): T[] {
+  return rows.map((r) => ({ ...(r as Record<string, unknown>) }) as T);
+}
+
+function getDatabasePath(): string {
+  const configured = process.env.DATABASE_PATH || "./data/tournament.db";
+  return path.isAbsolute(configured)
+    ? configured
+    : path.join(process.cwd(), configured);
+}
+
+function initSchema(db: DatabaseSync) {
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS tournament_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      name TEXT NOT NULL,
+      subtitle TEXT NOT NULL,
+      mode TEXT NOT NULL CHECK (mode IN ('PRE_TOURNAMENT', 'LIVE')) DEFAULT 'PRE_TOURNAMENT',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS teams (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      tag TEXT NOT NULL,
+      color TEXT NOT NULL DEFAULT '#38BDF8',
+      logo_url TEXT NOT NULL DEFAULT '',
+      seed_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS players (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      team_id INTEGER NOT NULL,
+      riot_id TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('TOP', 'JUNGLE', 'MID', 'ADC', 'SUPPORT', 'SUB')),
+      rank TEXT NOT NULL CHECK (rank IN (
+        'UNRANKED', 'IRON', 'BRONZE', 'SILVER', 'GOLD',
+        'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'
+      )),
+      profile_url TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS matches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      round INTEGER NOT NULL,
+      position INTEGER NOT NULL,
+      round_name TEXT NOT NULL DEFAULT '',
+      best_of INTEGER NOT NULL DEFAULT 1,
+      team1_id INTEGER,
+      team2_id INTEGER,
+      score1 INTEGER NOT NULL DEFAULT 0,
+      score2 INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'SCHEDULED' CHECK (status IN ('SCHEDULED', 'LIVE', 'FINISHED')),
+      winner_id INTEGER,
+      next_match_id INTEGER,
+      next_match_slot INTEGER CHECK (next_match_slot IN (1, 2) OR next_match_slot IS NULL),
+      scheduled_time TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (team1_id) REFERENCES teams(id) ON DELETE SET NULL,
+      FOREIGN KEY (team2_id) REFERENCES teams(id) ON DELETE SET NULL,
+      FOREIGN KEY (winner_id) REFERENCES teams(id) ON DELETE SET NULL,
+      FOREIGN KEY (next_match_id) REFERENCES matches(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sponsors (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      website_url TEXT NOT NULL DEFAULT '',
+      icon_url TEXT NOT NULL DEFAULT '',
+      emoji TEXT NOT NULL DEFAULT '',
+      tier TEXT NOT NULL DEFAULT 'Partner',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_login_security (
+      ip TEXT PRIMARY KEY,
+      failed_attempts INTEGER NOT NULL DEFAULT 0,
+      locked INTEGER NOT NULL DEFAULT 0,
+      last_attempt_at TEXT NOT NULL
+    );
+  `);
+
+  // Safe schema migrations for Elo settings & individual player points
+  const settingsCols = (
+    db.prepare("PRAGMA table_info(tournament_settings)").all() as { name: string }[]
+  ).map((c) => c.name);
+
+  if (!settingsCols.includes("elo_offrole_threshold")) {
+    db.exec(
+      "ALTER TABLE tournament_settings ADD COLUMN elo_offrole_threshold REAL NOT NULL DEFAULT 25"
+    );
+  }
+  if (!settingsCols.includes("elo_max_threshold")) {
+    db.exec(
+      "ALTER TABLE tournament_settings ADD COLUMN elo_max_threshold REAL NOT NULL DEFAULT 28"
+    );
+  }
+  if (!settingsCols.includes("rank_points_json")) {
+    db.exec(
+      `ALTER TABLE tournament_settings ADD COLUMN rank_points_json TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_RANK_POINTS)}'`
+    );
+  }
+  if (!settingsCols.includes("custom_texts_json")) {
+    db.exec(
+      `ALTER TABLE tournament_settings ADD COLUMN custom_texts_json TEXT NOT NULL DEFAULT '{}'`
+    );
+  }
+
+  const playerCols = (
+    db.prepare("PRAGMA table_info(players)").all() as { name: string }[]
+  ).map((c) => c.name);
+
+  if (!playerCols.includes("custom_points")) {
+    db.exec("ALTER TABLE players ADD COLUMN custom_points REAL DEFAULT NULL");
+  }
+
+  const existingSettings = db
+    .prepare("SELECT id FROM tournament_settings WHERE id = 1")
+    .get();
+
+  if (!existingSettings) {
+    seedInitialData(db);
+  }
+}
+
+export function getDb(): DatabaseSync {
+  if (!globalForDb.__tournamentDb) {
+    const dbPath = getDatabasePath();
+    const dir = path.dirname(dbPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const db = new DatabaseSync(dbPath);
+    initSchema(db);
+    globalForDb.__tournamentDb = db;
+  }
+  return globalForDb.__tournamentDb;
+}
+
+interface SettingsRow {
+  id: number;
+  name: string;
+  subtitle: string;
+  mode: TournamentMode;
+  elo_offrole_threshold: number;
+  elo_max_threshold: number;
+  rank_points_json: string;
+  custom_texts_json: string;
+  updated_at: string;
+}
+
+export function getSettings(): TournamentSettings {
+  const db = getDb();
+  const row = toPlain<SettingsRow>(
+    db.prepare("SELECT * FROM tournament_settings WHERE id = 1").get()
+  );
+
+  let parsedRankPoints: RankPointsMap = { ...DEFAULT_RANK_POINTS };
+  if (row.rank_points_json) {
+    try {
+      const parsed = JSON.parse(row.rank_points_json) as Partial<RankPointsMap>;
+      parsedRankPoints = { ...DEFAULT_RANK_POINTS, ...parsed };
+    } catch {
+      parsedRankPoints = { ...DEFAULT_RANK_POINTS };
+    }
+  }
+
+  let parsedTexts: PublicTextsMap = { ...DEFAULT_PUBLIC_TEXTS };
+  if (row.custom_texts_json) {
+    try {
+      const parsed = JSON.parse(row.custom_texts_json) as Partial<PublicTextsMap>;
+      parsedTexts = { ...DEFAULT_PUBLIC_TEXTS, ...parsed };
+    } catch {
+      parsedTexts = { ...DEFAULT_PUBLIC_TEXTS };
+    }
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    subtitle: row.subtitle,
+    mode: row.mode,
+    elo_offrole_threshold:
+      typeof row.elo_offrole_threshold === "number"
+        ? row.elo_offrole_threshold
+        : 25,
+    elo_max_threshold:
+      typeof row.elo_max_threshold === "number" ? row.elo_max_threshold : 28,
+    rank_points: parsedRankPoints,
+    custom_texts: parsedTexts,
+    updated_at: row.updated_at,
+  };
+}
+
+export function updateSettings(input: {
+  name?: string;
+  subtitle?: string;
+  mode?: TournamentMode;
+  elo_offrole_threshold?: number;
+  elo_max_threshold?: number;
+  rank_points?: Partial<RankPointsMap>;
+  custom_texts?: Partial<PublicTextsMap>;
+}): TournamentSettings {
+  const db = getDb();
+  const current = getSettings();
+  const nextName = input.name !== undefined ? input.name.trim() : current.name;
+  const nextSubtitle =
+    input.subtitle !== undefined ? input.subtitle.trim() : current.subtitle;
+  const nextMode = input.mode ?? current.mode;
+  const nextOffrole =
+    input.elo_offrole_threshold !== undefined &&
+    Number.isFinite(input.elo_offrole_threshold)
+      ? input.elo_offrole_threshold
+      : current.elo_offrole_threshold;
+  const nextMax =
+    input.elo_max_threshold !== undefined &&
+    Number.isFinite(input.elo_max_threshold)
+      ? input.elo_max_threshold
+      : current.elo_max_threshold;
+  const nextRankPoints: RankPointsMap = input.rank_points
+    ? { ...current.rank_points, ...input.rank_points }
+    : current.rank_points;
+  const nextCustomTexts: PublicTextsMap = input.custom_texts
+    ? { ...current.custom_texts, ...input.custom_texts }
+    : current.custom_texts;
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `UPDATE tournament_settings
+     SET name = ?, subtitle = ?, mode = ?,
+         elo_offrole_threshold = ?, elo_max_threshold = ?,
+         rank_points_json = ?, custom_texts_json = ?, updated_at = ?
+     WHERE id = 1`
+  ).run(
+    nextName || current.name,
+    nextSubtitle,
+    nextMode,
+    nextOffrole,
+    nextMax,
+    JSON.stringify(nextRankPoints),
+    JSON.stringify(nextCustomTexts),
+    now
+  );
+
+  return getSettings();
+}
+
+export function getTeamsWithPlayers(): Team[] {
+  const db = getDb();
+  const teamRows = toPlainArray<Omit<Team, "players">>(
+    db.prepare("SELECT * FROM teams ORDER BY seed_order ASC, id ASC").all()
+  );
+  const playerRows = toPlainArray<Player>(
+    db.prepare("SELECT * FROM players ORDER BY id ASC").all()
+  );
+
+  const playersByTeam = new Map<number, Player[]>();
+  for (const player of playerRows) {
+    const list = playersByTeam.get(player.team_id) ?? [];
+    list.push(player);
+    playersByTeam.set(player.team_id, list);
+  }
+
+  return teamRows.map((team) => {
+    const roster = playersByTeam.get(team.id) ?? [];
+    roster.sort((a, b) => (ROLE_ORDER[a.role] ?? 99) - (ROLE_ORDER[b.role] ?? 99));
+    return {
+      ...team,
+      players: roster,
+    };
+  });
+}
+
+export function getMatches(): Match[] {
+  const db = getDb();
+  return toPlainArray<Match>(
+    db
+      .prepare("SELECT * FROM matches ORDER BY round ASC, position ASC, id ASC")
+      .all()
+  );
+}
+
+export function getSponsors(): Sponsor[] {
+  const db = getDb();
+  return toPlainArray<Sponsor>(
+    db.prepare("SELECT * FROM sponsors ORDER BY sort_order ASC, id ASC").all()
+  );
+}
+
+export function createSponsor(input: {
+  name: string;
+  website_url?: string;
+  icon_url?: string;
+  emoji?: string;
+  tier?: string;
+}): Sponsor {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const maxOrderRow = db
+    .prepare("SELECT COALESCE(MAX(sort_order), 0) AS maxOrder FROM sponsors")
+    .get() as { maxOrder: number };
+
+  const result = db
+    .prepare(
+      `INSERT INTO sponsors (name, website_url, icon_url, emoji, tier, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      input.name.trim(),
+      input.website_url?.trim() || "",
+      input.icon_url?.trim() || "",
+      input.emoji?.trim() || "",
+      input.tier?.trim() || "Partner",
+      maxOrderRow.maxOrder + 1,
+      now
+    );
+
+  return db
+    .prepare("SELECT * FROM sponsors WHERE id = ?")
+    .get(Number(result.lastInsertRowid)) as unknown as Sponsor;
+}
+
+export function updateSponsor(
+  id: number,
+  input: {
+    name?: string;
+    website_url?: string;
+    icon_url?: string;
+    emoji?: string;
+    tier?: string;
+    sort_order?: number;
+  }
+): Sponsor | null {
+  const db = getDb();
+  const existing = db
+    .prepare("SELECT * FROM sponsors WHERE id = ?")
+    .get(id) as unknown as Sponsor | undefined;
+  if (!existing) return null;
+
+  db.prepare(
+    `UPDATE sponsors
+     SET name = ?, website_url = ?, icon_url = ?, emoji = ?, tier = ?, sort_order = ?
+     WHERE id = ?`
+  ).run(
+    input.name !== undefined ? input.name.trim() : existing.name,
+    input.website_url !== undefined ? input.website_url.trim() : existing.website_url,
+    input.icon_url !== undefined ? input.icon_url.trim() : existing.icon_url,
+    input.emoji !== undefined ? input.emoji.trim() : existing.emoji,
+    input.tier !== undefined ? input.tier.trim() : existing.tier,
+    input.sort_order !== undefined ? input.sort_order : existing.sort_order,
+    id
+  );
+
+  return db
+    .prepare("SELECT * FROM sponsors WHERE id = ?")
+    .get(id) as unknown as Sponsor;
+}
+
+export function deleteSponsor(id: number): boolean {
+  const db = getDb();
+  const result = db.prepare("DELETE FROM sponsors WHERE id = ?").run(id);
+  return result.changes > 0;
+}
+
+export function getPublicTournamentData(): TournamentData {
+  const settings = getSettings();
+  const teams = getTeamsWithPlayers();
+  const matches = settings.mode === "LIVE" ? getMatches() : [];
+  const sponsors = getSponsors();
+  return { settings, teams, matches, sponsors };
+}
+
+export function getAdminTournamentData(): TournamentData {
+  const settings = getSettings();
+  const teams = getTeamsWithPlayers();
+  const matches = getMatches();
+  const sponsors = getSponsors();
+  return { settings, teams, matches, sponsors };
+}
+
+export function createTeam(input: {
+  name: string;
+  tag: string;
+  color?: string;
+  logo_url?: string;
+}): Team {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const maxSeedRow = db
+    .prepare("SELECT COALESCE(MAX(seed_order), 0) AS maxSeed FROM teams")
+    .get() as { maxSeed: number };
+
+  const result = db
+    .prepare(
+      `INSERT INTO teams (name, tag, color, logo_url, seed_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      input.name.trim(),
+      input.tag.trim().toUpperCase().slice(0, 6),
+      input.color?.trim() || "#38BDF8",
+      input.logo_url?.trim() || "",
+      maxSeedRow.maxSeed + 1,
+      now
+    );
+
+  const team = db
+    .prepare("SELECT * FROM teams WHERE id = ?")
+    .get(Number(result.lastInsertRowid)) as unknown as Omit<Team, "players">;
+  return { ...team, players: [] };
+}
+
+export function updateTeam(
+  id: number,
+  input: {
+    name?: string;
+    tag?: string;
+    color?: string;
+    logo_url?: string;
+    seed_order?: number;
+  }
+): Team | null {
+  const db = getDb();
+  const existing = db
+    .prepare("SELECT * FROM teams WHERE id = ?")
+    .get(id) as unknown as Omit<Team, "players"> | undefined;
+  if (!existing) return null;
+
+  db.prepare(
+    `UPDATE teams
+     SET name = ?, tag = ?, color = ?, logo_url = ?, seed_order = ?
+     WHERE id = ?`
+  ).run(
+    input.name !== undefined ? input.name.trim() : existing.name,
+    input.tag !== undefined
+      ? input.tag.trim().toUpperCase().slice(0, 6)
+      : existing.tag,
+    input.color !== undefined ? input.color.trim() : existing.color,
+    input.logo_url !== undefined ? input.logo_url.trim() : existing.logo_url,
+    input.seed_order !== undefined ? input.seed_order : existing.seed_order,
+    id
+  );
+
+  const players = db
+    .prepare("SELECT * FROM players WHERE team_id = ? ORDER BY id ASC")
+    .all(id) as unknown as Player[];
+  players.sort((a, b) => (ROLE_ORDER[a.role] ?? 99) - (ROLE_ORDER[b.role] ?? 99));
+
+  const updated = db
+    .prepare("SELECT * FROM teams WHERE id = ?")
+    .get(id) as unknown as Omit<Team, "players">;
+  return { ...updated, players };
+}
+
+export function deleteTeam(id: number): boolean {
+  const db = getDb();
+  const result = db.prepare("DELETE FROM teams WHERE id = ?").run(id);
+  return result.changes > 0;
+}
+
+export function createPlayer(input: {
+  team_id: number;
+  riot_id: string;
+  role: PlayerRole;
+  rank: PlayerRank;
+  profile_url?: string;
+  custom_points?: number | null;
+}): Player {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const customPts =
+    input.custom_points !== undefined &&
+    input.custom_points !== null &&
+    Number.isFinite(input.custom_points)
+      ? input.custom_points
+      : null;
+
+  const result = db
+    .prepare(
+      `INSERT INTO players (team_id, riot_id, role, rank, profile_url, custom_points, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      input.team_id,
+      input.riot_id.trim(),
+      input.role,
+      input.rank,
+      input.profile_url?.trim() || "",
+      customPts,
+      now
+    );
+
+  return toPlain<Player>(
+    db.prepare("SELECT * FROM players WHERE id = ?").get(Number(result.lastInsertRowid))
+  );
+}
+
+export function updatePlayer(
+  id: number,
+  input: {
+    riot_id?: string;
+    role?: PlayerRole;
+    rank?: PlayerRank;
+    profile_url?: string;
+    custom_points?: number | null;
+  }
+): Player | null {
+  const db = getDb();
+  const rawExisting = db.prepare("SELECT * FROM players WHERE id = ?").get(id);
+  if (!rawExisting) return null;
+  const existing = toPlain<Player>(rawExisting);
+
+  const nextCustomPoints =
+    input.custom_points === undefined
+      ? existing.custom_points ?? null
+      : input.custom_points !== null && Number.isFinite(input.custom_points)
+      ? input.custom_points
+      : null;
+
+  db.prepare(
+    `UPDATE players
+     SET riot_id = ?, role = ?, rank = ?, profile_url = ?, custom_points = ?
+     WHERE id = ?`
+  ).run(
+    input.riot_id !== undefined ? input.riot_id.trim() : existing.riot_id,
+    input.role ?? existing.role,
+    input.rank ?? existing.rank,
+    input.profile_url !== undefined
+      ? input.profile_url.trim()
+      : existing.profile_url,
+    nextCustomPoints,
+    id
+  );
+
+  return toPlain<Player>(db.prepare("SELECT * FROM players WHERE id = ?").get(id));
+}
+
+export function deletePlayer(id: number): boolean {
+  const db = getDb();
+  const result = db.prepare("DELETE FROM players WHERE id = ?").run(id);
+  return result.changes > 0;
+}
+
+export function createMatch(input: {
+  round: number;
+  position?: number;
+  round_name?: string;
+  best_of?: number;
+  team1_id?: number | null;
+  team2_id?: number | null;
+  scheduled_time?: string;
+  next_match_id?: number | null;
+  next_match_slot?: number | null;
+}): Match {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const maxPosRow = db
+    .prepare(
+      "SELECT COALESCE(MAX(position), -1) AS maxPos FROM matches WHERE round = ?"
+    )
+    .get(input.round) as { maxPos: number };
+
+  const position =
+    input.position !== undefined ? input.position : maxPosRow.maxPos + 1;
+
+  const result = db
+    .prepare(
+      `INSERT INTO matches (
+        round, position, round_name, best_of,
+        team1_id, team2_id, score1, score2,
+        status, winner_id, next_match_id, next_match_slot,
+        scheduled_time, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 'SCHEDULED', NULL, ?, ?, ?, ?)`
+    )
+    .run(
+      input.round,
+      position,
+      input.round_name?.trim() || "",
+      input.best_of ?? 1,
+      input.team1_id ?? null,
+      input.team2_id ?? null,
+      input.next_match_id ?? null,
+      input.next_match_slot ?? null,
+      input.scheduled_time?.trim() || "",
+      now
+    );
+
+  return db
+    .prepare("SELECT * FROM matches WHERE id = ?")
+    .get(Number(result.lastInsertRowid)) as unknown as Match;
+}
+
+export function updateMatch(
+  id: number,
+  input: {
+    round?: number;
+    position?: number;
+    round_name?: string;
+    best_of?: number;
+    team1_id?: number | null;
+    team2_id?: number | null;
+    score1?: number;
+    score2?: number;
+    status?: MatchStatus;
+    winner_id?: number | null;
+    next_match_id?: number | null;
+    next_match_slot?: number | null;
+    scheduled_time?: string;
+  }
+): Match | null {
+  const db = getDb();
+  const existing = db
+    .prepare("SELECT * FROM matches WHERE id = ?")
+    .get(id) as unknown as Match | undefined;
+  if (!existing) return null;
+
+  const nextTeam1 =
+    input.team1_id !== undefined ? input.team1_id : existing.team1_id;
+  const nextTeam2 =
+    input.team2_id !== undefined ? input.team2_id : existing.team2_id;
+  const nextScore1 = input.score1 !== undefined ? input.score1 : existing.score1;
+  const nextScore2 = input.score2 !== undefined ? input.score2 : existing.score2;
+  const nextStatus = input.status ?? existing.status;
+  let nextWinner =
+    input.winner_id !== undefined ? input.winner_id : existing.winner_id;
+
+  if (
+    nextWinner !== null &&
+    nextWinner !== nextTeam1 &&
+    nextWinner !== nextTeam2
+  ) {
+    nextWinner = null;
+  }
+
+  const nextMatchId =
+    input.next_match_id !== undefined
+      ? input.next_match_id
+      : existing.next_match_id;
+  const nextMatchSlot =
+    input.next_match_slot !== undefined
+      ? input.next_match_slot
+      : existing.next_match_slot;
+
+  db.exec("BEGIN");
+  try {
+    db.prepare(
+      `UPDATE matches
+       SET round = ?, position = ?, round_name = ?, best_of = ?,
+           team1_id = ?, team2_id = ?, score1 = ?, score2 = ?,
+           status = ?, winner_id = ?, next_match_id = ?, next_match_slot = ?,
+           scheduled_time = ?
+       WHERE id = ?`
+    ).run(
+      input.round ?? existing.round,
+      input.position ?? existing.position,
+      input.round_name !== undefined ? input.round_name.trim() : existing.round_name,
+      input.best_of ?? existing.best_of,
+      nextTeam1,
+      nextTeam2,
+      nextScore1,
+      nextScore2,
+      nextStatus,
+      nextWinner,
+      nextMatchId,
+      nextMatchSlot,
+      input.scheduled_time !== undefined
+        ? input.scheduled_time.trim()
+        : existing.scheduled_time,
+      id
+    );
+
+    if (nextMatchId && (nextMatchSlot === 1 || nextMatchSlot === 2)) {
+      const slotColumn = nextMatchSlot === 1 ? "team1_id" : "team2_id";
+      if (nextWinner !== null) {
+        db.prepare(`UPDATE matches SET ${slotColumn} = ? WHERE id = ?`).run(
+          nextWinner,
+          nextMatchId
+        );
+      } else if (existing.winner_id !== null && nextWinner === null) {
+        db.prepare(
+          `UPDATE matches SET ${slotColumn} = NULL WHERE id = ? AND ${slotColumn} = ?`
+        ).run(nextMatchId, existing.winner_id);
+      }
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  return db.prepare("SELECT * FROM matches WHERE id = ?").get(id) as unknown as Match;
+}
+
+export function deleteMatch(id: number): boolean {
+  const db = getDb();
+  const result = db.prepare("DELETE FROM matches WHERE id = ?").run(id);
+  return result.changes > 0;
+}
+
+function buildSeedPairings(size: number): number[] {
+  let order = [0, 1];
+  while (order.length < size) {
+    const nextSize = order.length * 2;
+    const expanded: number[] = [];
+    for (const seed of order) {
+      expanded.push(seed);
+      expanded.push(nextSize - 1 - seed);
+    }
+    order = expanded;
+  }
+  return order;
+}
+
+export function generateSingleEliminationBracket(options: {
+  mode: "RANDOM" | "SEEDED";
+  teamIds?: number[];
+  bestOf?: number;
+  finalBestOf?: number;
+}): Match[] {
+  const db = getDb();
+  const allTeams = getTeamsWithPlayers();
+  let orderedIds: number[];
+
+  if (options.teamIds && options.teamIds.length >= 2) {
+    const validSet = new Set(allTeams.map((t) => t.id));
+    orderedIds = options.teamIds.filter((id) => validSet.has(id));
+  } else {
+    orderedIds = allTeams.map((t) => t.id);
+  }
+
+  if (orderedIds.length < 2) {
+    throw new Error("Pro vygenerování pavouka jsou potřeba alespoň 2 týmy.");
+  }
+
+  if (options.mode === "RANDOM") {
+    for (let i = orderedIds.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [orderedIds[i], orderedIds[j]] = [orderedIds[j], orderedIds[i]];
+    }
+  }
+
+  const bracketSize = Math.pow(2, Math.ceil(Math.log2(orderedIds.length)));
+  const totalRounds = Math.log2(bracketSize);
+  const seedOrder = buildSeedPairings(bracketSize);
+  const defaultBo = options.bestOf ?? 1;
+  const finalBo = options.finalBestOf ?? Math.max(defaultBo, 3);
+  const now = new Date().toISOString();
+
+  db.exec("BEGIN");
+  try {
+    db.exec("DELETE FROM matches");
+
+    const roundMatchIds: Map<number, number[]> = new Map();
+
+    for (let round = totalRounds; round >= 1; round--) {
+      const matchesInRound = Math.pow(2, totalRounds - round);
+      const ids: number[] = [];
+      const roundName = getRoundLabel(round, totalRounds);
+      const bo = round === totalRounds ? finalBo : defaultBo;
+
+      for (let pos = 0; pos < matchesInRound; pos++) {
+        let nextMatchId: number | null = null;
+        let nextMatchSlot: number | null = null;
+
+        if (round < totalRounds) {
+          const nextRoundIds = roundMatchIds.get(round + 1)!;
+          nextMatchId = nextRoundIds[Math.floor(pos / 2)];
+          nextMatchSlot = pos % 2 === 0 ? 1 : 2;
+        }
+
+        const res = db
+          .prepare(
+            `INSERT INTO matches (
+              round, position, round_name, best_of,
+              team1_id, team2_id, score1, score2,
+              status, winner_id, next_match_id, next_match_slot,
+              scheduled_time, created_at
+            ) VALUES (?, ?, ?, ?, NULL, NULL, 0, 0, 'SCHEDULED', NULL, ?, ?, '', ?)`
+          )
+          .run(round, pos, roundName, bo, nextMatchId, nextMatchSlot, now);
+
+        ids.push(Number(res.lastInsertRowid));
+      }
+
+      roundMatchIds.set(round, ids);
+    }
+
+    const round1Ids = roundMatchIds.get(1)!;
+    for (let pos = 0; pos < round1Ids.length; pos++) {
+      const matchId = round1Ids[pos];
+      const seedIdx1 = seedOrder[pos * 2];
+      const seedIdx2 = seedOrder[pos * 2 + 1];
+      const team1Id = seedIdx1 < orderedIds.length ? orderedIds[seedIdx1] : null;
+      const team2Id = seedIdx2 < orderedIds.length ? orderedIds[seedIdx2] : null;
+
+      let status: MatchStatus = "SCHEDULED";
+      let winnerId: number | null = null;
+
+      if (team1Id && !team2Id) {
+        status = "FINISHED";
+        winnerId = team1Id;
+      } else if (!team1Id && team2Id) {
+        status = "FINISHED";
+        winnerId = team2Id;
+      }
+
+      db.prepare(
+        `UPDATE matches SET team1_id = ?, team2_id = ?, status = ?, winner_id = ? WHERE id = ?`
+      ).run(team1Id, team2Id, status, winnerId, matchId);
+
+      if (winnerId && totalRounds > 1) {
+        const nextRoundIds = roundMatchIds.get(2)!;
+        const nextMatchId = nextRoundIds[Math.floor(pos / 2)];
+        const slotColumn = pos % 2 === 0 ? "team1_id" : "team2_id";
+        db.prepare(`UPDATE matches SET ${slotColumn} = ? WHERE id = ?`).run(
+          winnerId,
+          nextMatchId
+        );
+      }
+    }
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  return getMatches();
+}
+
+export function clearAllTournamentData(): void {
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    db.exec("DELETE FROM matches; DELETE FROM players; DELETE FROM teams; DELETE FROM sponsors;");
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+export function reseedDemoData(): void {
+  const db = getDb();
+  seedInitialData(db, true);
+}
+
+export interface LoginSecurityState {
+  ip: string;
+  failed_attempts: number;
+  locked: number;
+  last_attempt_at: string;
+}
+
+export function getLoginSecurity(ip: string): LoginSecurityState | null {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT * FROM admin_login_security WHERE ip = ?")
+    .get(ip);
+  return row ? toPlain<LoginSecurityState>(row) : null;
+}
+
+export function recordFailedLogin(
+  ip: string,
+  maxAttempts: number
+): LoginSecurityState {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const existing = getLoginSecurity(ip);
+  const nextAttempts = (existing?.failed_attempts ?? 0) + 1;
+  const locked = nextAttempts >= maxAttempts ? 1 : 0;
+
+  db.prepare(
+    `INSERT INTO admin_login_security (ip, failed_attempts, locked, last_attempt_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(ip) DO UPDATE SET
+       failed_attempts = excluded.failed_attempts,
+       locked = CASE WHEN locked = 1 THEN 1 ELSE excluded.locked END,
+       last_attempt_at = excluded.last_attempt_at`
+  ).run(ip, nextAttempts, locked, now);
+
+  return getLoginSecurity(ip)!;
+}
+
+export function resetLoginFailures(ip: string): void {
+  const db = getDb();
+  db.prepare("DELETE FROM admin_login_security WHERE ip = ? AND locked = 0").run(
+    ip
+  );
+}
+
+export function unlockAllAdminLockouts(): number {
+  const db = getDb();
+  const res = db.prepare("DELETE FROM admin_login_security").run();
+  return Number(res.changes);
+}

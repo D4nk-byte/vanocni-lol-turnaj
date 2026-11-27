@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getAdminTournamentData, updateSettings } from "@/lib/db";
+import { requireAdminApi } from "@/lib/api-helpers";
+import type { TournamentMode } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
+
+  const data = getAdminTournamentData();
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export async function PATCH(request: NextRequest) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
+
+  try {
+    const body = await request.json();
+    const mode = body?.mode as TournamentMode | undefined;
+    if (mode !== undefined && mode !== "PRE_TOURNAMENT" && mode !== "LIVE") {
+      return NextResponse.json(
+        { error: "Neplatný mód turnaje." },
+        { status: 400 }
+      );
+    }
+
+    const updated = updateSettings({
+      name: typeof body?.name === "string" ? body.name : undefined,
+      subtitle: typeof body?.subtitle === "string" ? body.subtitle : undefined,
+      mode,
+      elo_offrole_threshold:
+        typeof body?.elo_offrole_threshold === "number"
+          ? body.elo_offrole_threshold
+          : undefined,
+      elo_max_threshold:
+        typeof body?.elo_max_threshold === "number"
+          ? body.elo_max_threshold
+          : undefined,
+      rank_points:
+        body?.rank_points && typeof body.rank_points === "object"
+          ? body.rank_points
+          : undefined,
+      custom_texts:
+        body?.custom_texts && typeof body.custom_texts === "object"
+          ? body.custom_texts
+          : undefined,
+    });
+
+    return NextResponse.json({ settings: updated });
+  } catch {
+    return NextResponse.json(
+      { error: "Nepodařilo se uložit nastavení turnaje." },
+      { status: 400 }
+    );
+  }
+}

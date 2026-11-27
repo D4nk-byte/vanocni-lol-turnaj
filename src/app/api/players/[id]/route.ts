@@ -1,0 +1,89 @@
+import { NextRequest, NextResponse } from "next/server";
+import { deletePlayer, updatePlayer } from "@/lib/db";
+import { requireAdminApi, sanitizeProfileUrl } from "@/lib/api-helpers";
+import { PLAYER_RANKS, PLAYER_ROLES } from "@/lib/constants";
+import type { PlayerRank, PlayerRole } from "@/lib/types";
+
+const VALID_ROLES = new Set<string>(PLAYER_ROLES.map((r) => r.value));
+const VALID_RANKS = new Set<string>(PLAYER_RANKS.map((r) => r.value));
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
+
+  const { id } = await context.params;
+  const playerId = Number(id);
+  if (!Number.isInteger(playerId) || playerId <= 0) {
+    return NextResponse.json({ error: "Neplatné ID hráče." }, { status: 400 });
+  }
+
+  try {
+    const body = await request.json();
+
+    if (body?.role !== undefined && !VALID_ROLES.has(body.role)) {
+      return NextResponse.json({ error: "Neplatná role hráče." }, { status: 400 });
+    }
+    if (body?.rank !== undefined && !VALID_RANKS.has(body.rank)) {
+      return NextResponse.json({ error: "Neplatný rank hráče." }, { status: 400 });
+    }
+
+    let parsedCustomPoints: number | null | undefined = undefined;
+    if (body?.custom_points !== undefined) {
+      if (body.custom_points === null || body.custom_points === "") {
+        parsedCustomPoints = null;
+      } else {
+        const n = Number(body.custom_points);
+        parsedCustomPoints = Number.isFinite(n) ? n : null;
+      }
+    }
+
+    const updated = updatePlayer(playerId, {
+      riot_id: typeof body?.riot_id === "string" ? body.riot_id : undefined,
+      role: body?.role as PlayerRole | undefined,
+      rank: body?.rank as PlayerRank | undefined,
+      profile_url:
+        body?.profile_url !== undefined
+          ? sanitizeProfileUrl(body.profile_url)
+          : undefined,
+      custom_points: parsedCustomPoints,
+    });
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Hráč nebyl nalezen." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ player: updated });
+  } catch {
+    return NextResponse.json(
+      { error: "Nepodařilo se upravit hráče." },
+      { status: 400 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
+
+  const { id } = await context.params;
+  const playerId = Number(id);
+  if (!Number.isInteger(playerId) || playerId <= 0) {
+    return NextResponse.json({ error: "Neplatné ID hráče." }, { status: 400 });
+  }
+
+  const deleted = deletePlayer(playerId);
+  if (!deleted) {
+    return NextResponse.json({ error: "Hráč nebyl nalezen." }, { status: 404 });
+  }
+
+  return NextResponse.json({ deleted: true });
+}
