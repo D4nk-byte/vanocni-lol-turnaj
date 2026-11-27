@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "fs";
 import path from "path";
 import type {
+  CustomPage,
   Match,
   MatchStatus,
   Player,
@@ -118,6 +119,14 @@ function initSchema(db: DatabaseSync) {
       locked INTEGER NOT NULL DEFAULT 0,
       last_attempt_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS pages (
+      slug TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      subtitle TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
   `);
 
   // Safe schema migrations for Elo settings & individual player points
@@ -160,6 +169,62 @@ function initSchema(db: DatabaseSync) {
 
   if (!existingSettings) {
     seedInitialData(db);
+  }
+
+  ensureDefaultPages(db);
+}
+
+const DEFAULT_PAGES: Omit<CustomPage, "updated_at">[] = [
+  {
+    slug: "informace",
+    title: "Informace o turnaji",
+    subtitle: "Harmonogram, formát, ceny a důležité aktuality pro všechny účastníky",
+    content: `## Základní přehled
+Vítejte na oficiálním portálu našeho **Vánočního turnaje v League of Legends**! Zde najdete všechny klíčové informace k průběhu akce a případné aktualizace od organizátorů.
+
+## Harmonogram
+- **17:30** – Check-in kapitánů na Discordu a potvrzení soupisek
+- **18:00** – Start 1. kola (Čtvrtfinále – BO1)
+- **19:30** – Semifinále (BO3)
+- **21:00** – Velké finále (BO3)
+
+## Formát a server
+- **Server:** EUNE
+- **Mapa:** Summoner's Rift (5v5 Tournament Draft)
+- **Pavouk:** Single Elimination
+
+> Veškeré důležité změny a oznámení budou průběžně doplňovány přímo na tuto stránku.`,
+  },
+  {
+    slug: "pravidla",
+    title: "Pravidla turnaje",
+    subtitle: "Závazná pravidla pro soupisky, fair-play, pauzy a průběh zápasů",
+    content: `## 1. Soupisky a Elo limity
+- Každý tým tvoří **5 základních hráčů** a volitelně náhradníci (SUB).
+- Všichni hráči musí hrát na svém hlavním účtu uvedeném na soupisce.
+- Tým musí dodržovat stanovené **Elo limity** (při překročení offrole hranice platí pravidlo offrole).
+
+## 2. Průběh zápasu a pauzy
+1. Lobby zakládá tým uvedený v pavouku na horní pozici (modrá strana v 1. hře).
+2. Každý tým má nárok na technickou pauzu maximálně **10 minut** za hru.
+3. Po ukončení zápasu pošle vítězný kapitán screenshot výsledkové obrazovky organizátorovi.
+
+## 3. Fair-play a chování
+- Jakákoliv toxicita, urážky, smurfing nebo úmyslné zdržování mohou vést ke kontumaci nebo diskvalifikaci.
+- Finální slovo při řešení sporů má vždy správce turnaje.
+
+> Pravidla se mohou před startem turnaje upřesnit – sledujte datum poslední aktualizace výše.`,
+  },
+];
+
+function ensureDefaultPages(db: DatabaseSync) {
+  const now = new Date().toISOString();
+  const stmt = db.prepare(
+    `INSERT OR IGNORE INTO pages (slug, title, subtitle, content, updated_at)
+     VALUES (?, ?, ?, ?, ?)`
+  );
+  for (const p of DEFAULT_PAGES) {
+    stmt.run(p.slug, p.title, p.subtitle, p.content, now);
   }
 }
 
@@ -415,7 +480,203 @@ export function getAdminTournamentData(): TournamentData {
   const teams = getTeamsWithPlayers();
   const matches = getMatches();
   const sponsors = getSponsors();
-  return { settings, teams, matches, sponsors };
+  const pages = getPages();
+  return { settings, teams, matches, sponsors, pages };
+}
+
+export function getPages(): CustomPage[] {
+  const db = getDb();
+  ensureDefaultPages(db);
+  return toPlainArray<CustomPage>(
+    db.prepare("SELECT * FROM pages ORDER BY slug ASC").all()
+  );
+}
+
+export function getPageBySlug(slug: "informace" | "pravidla"): CustomPage {
+  const db = getDb();
+  ensureDefaultPages(db);
+  const row = db.prepare("SELECT * FROM pages WHERE slug = ?").get(slug);
+  return toPlain<CustomPage>(row);
+}
+
+export function updatePage(
+  slug: "informace" | "pravidla",
+  input: { title?: string; subtitle?: string; content?: string }
+): CustomPage {
+  const db = getDb();
+  const existing = getPageBySlug(slug);
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `UPDATE pages
+     SET title = ?, subtitle = ?, content = ?, updated_at = ?
+     WHERE slug = ?`
+  ).run(
+    input.title !== undefined ? input.title.trim() || existing.title : existing.title,
+    input.subtitle !== undefined ? input.subtitle.trim() : existing.subtitle,
+    input.content !== undefined ? input.content : existing.content,
+    now,
+    slug
+  );
+
+  return getPageBySlug(slug);
+}
+
+export function exportFullBackup(): TournamentData {
+  return getAdminTournamentData();
+}
+
+export function importFullBackup(backup: TournamentData): TournamentData {
+  const db = getDb();
+  const now = new Date().toISOString();
+
+  db.exec("BEGIN");
+  try {
+    // Update settings
+    if (backup.settings) {
+      const s = backup.settings;
+      db.prepare(
+        `INSERT OR REPLACE INTO tournament_settings (
+          id, name, subtitle, mode,
+          elo_offrole_threshold, elo_max_threshold,
+          rank_points_json, custom_texts_json, updated_at
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        s.name || "Vánoční LoL Turnaj 2026",
+        s.subtitle ?? "",
+        s.mode === "LIVE" ? "LIVE" : "PRE_TOURNAMENT",
+        Number.isFinite(s.elo_offrole_threshold) ? s.elo_offrole_threshold : 25,
+        Number.isFinite(s.elo_max_threshold) ? s.elo_max_threshold : 28,
+        JSON.stringify({ ...DEFAULT_RANK_POINTS, ...(s.rank_points ?? {}) }),
+        JSON.stringify({ ...DEFAULT_PUBLIC_TEXTS, ...(s.custom_texts ?? {}) }),
+        now
+      );
+    }
+
+    // Replace teams, players, matches, sponsors
+    db.exec("DELETE FROM matches; DELETE FROM players; DELETE FROM teams; DELETE FROM sponsors;");
+
+    const teamIdMap = new Map<number, number>();
+    const insertTeam = db.prepare(
+      `INSERT INTO teams (name, tag, color, logo_url, seed_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    const insertPlayer = db.prepare(
+      `INSERT INTO players (team_id, riot_id, role, rank, profile_url, custom_points, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    for (const t of backup.teams ?? []) {
+      const res = insertTeam.run(
+        t.name,
+        t.tag,
+        t.color || "#38BDF8",
+        t.logo_url || "",
+        t.seed_order ?? 0,
+        t.created_at || now
+      );
+      const newTeamId = Number(res.lastInsertRowid);
+      teamIdMap.set(t.id, newTeamId);
+
+      for (const p of t.players ?? []) {
+        insertPlayer.run(
+          newTeamId,
+          p.riot_id,
+          p.role,
+          p.rank,
+          p.profile_url || "",
+          p.custom_points ?? null,
+          p.created_at || now
+        );
+      }
+    }
+
+    // Matches (two-pass to remap next_match_id)
+    const matchIdMap = new Map<number, number>();
+    const insertMatch = db.prepare(
+      `INSERT INTO matches (
+        round, position, round_name, best_of,
+        team1_id, team2_id, score1, score2,
+        status, winner_id, next_match_id, next_match_slot,
+        scheduled_time, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+    );
+
+    for (const m of backup.matches ?? []) {
+      const res = insertMatch.run(
+        m.round,
+        m.position,
+        m.round_name || "",
+        m.best_of ?? 1,
+        m.team1_id ? teamIdMap.get(m.team1_id) ?? null : null,
+        m.team2_id ? teamIdMap.get(m.team2_id) ?? null : null,
+        m.score1 ?? 0,
+        m.score2 ?? 0,
+        m.status || "SCHEDULED",
+        m.winner_id ? teamIdMap.get(m.winner_id) ?? null : null,
+        m.next_match_slot ?? null,
+        m.scheduled_time || "",
+        m.created_at || now
+      );
+      matchIdMap.set(m.id, Number(res.lastInsertRowid));
+    }
+
+    const updateNextMatch = db.prepare(
+      "UPDATE matches SET next_match_id = ? WHERE id = ?"
+    );
+    for (const m of backup.matches ?? []) {
+      if (m.next_match_id) {
+        const mappedSelf = matchIdMap.get(m.id);
+        const mappedNext = matchIdMap.get(m.next_match_id);
+        if (mappedSelf && mappedNext) {
+          updateNextMatch.run(mappedNext, mappedSelf);
+        }
+      }
+    }
+
+    // Sponsors
+    const insertSponsor = db.prepare(
+      `INSERT INTO sponsors (name, website_url, icon_url, emoji, tier, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const sp of backup.sponsors ?? []) {
+      insertSponsor.run(
+        sp.name,
+        sp.website_url || "",
+        sp.icon_url || "",
+        sp.emoji || "",
+        sp.tier || "Partner",
+        sp.sort_order ?? 0,
+        sp.created_at || now
+      );
+    }
+
+    // Pages
+    if (Array.isArray(backup.pages)) {
+      const upsertPage = db.prepare(
+        `INSERT OR REPLACE INTO pages (slug, title, subtitle, content, updated_at)
+         VALUES (?, ?, ?, ?, ?)`
+      );
+      for (const pg of backup.pages) {
+        if (pg.slug === "informace" || pg.slug === "pravidla") {
+          upsertPage.run(
+            pg.slug,
+            pg.title || "",
+            pg.subtitle || "",
+            pg.content || "",
+            pg.updated_at || now
+          );
+        }
+      }
+    }
+
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+
+  return getAdminTournamentData();
 }
 
 export function createTeam(input: {

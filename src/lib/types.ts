@@ -104,9 +104,18 @@ export interface Sponsor {
   created_at: string;
 }
 
+export interface CustomPage {
+  slug: "informace" | "pravidla";
+  title: string;
+  subtitle: string;
+  content: string;
+  updated_at: string;
+}
+
 export interface TournamentData {
   settings: TournamentSettings;
   teams: Team[];
   matches: Match[];
   sponsors: Sponsor[];
+  pages?: CustomPage[];
 }

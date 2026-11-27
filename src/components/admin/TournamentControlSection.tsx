@@ -3,11 +3,13 @@
 import { useState } from "react";
 import {
   Database,
+  Download,
   Radio,
   RotateCcw,
   Save,
   Sparkles,
   Trash2,
+  Upload,
 } from "lucide-react";
 import type {
   TournamentData,
@@ -37,6 +39,41 @@ export function TournamentControlSection({
   const [saving, setSaving] = useState(false);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  async function handleImportBackup(file: File) {
+    if (
+      !window.confirm(
+        "Obnovit turnaj ze zálohy? Aktuální týmy, zápasy, nastavení i stránky budou nahrazeny obsahem souboru."
+      )
+    ) {
+      return;
+    }
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await fetch("/api/admin/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        showToast(err.error || "Import zálohy selhal.", "error");
+        return;
+      }
+      const next: TournamentData = await res.json();
+      onDataChange(next);
+      setName(next.settings.name);
+      setSubtitle(next.settings.subtitle);
+      showToast("Záloha byla úspěšně obnovena!");
+    } catch {
+      showToast("Neplatný JSON soubor se zálohou.", "error");
+    } finally {
+      setImporting(false);
+    }
+  }
 
   async function handleModeSwitch(mode: TournamentMode) {
     if (mode === settings.mode) return;
@@ -246,6 +283,31 @@ export function TournamentControlSection({
           </div>
 
           <div className="flex flex-wrap gap-2.5">
+            <a
+              href="/api/admin/backup"
+              download="vanocni-lol-turnaj-zaloha.json"
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+            >
+              <Download className="h-4 w-4" />
+              <span>Stáhnout zálohu (JSON)</span>
+            </a>
+
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-400/45 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25">
+              <Upload className="h-4 w-4" />
+              <span>{importing ? "Obnovuji..." : "Nahrát zálohu (JSON)"}</span>
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                disabled={importing}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleImportBackup(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+
             <button
               type="button"
               disabled={resetLoading}

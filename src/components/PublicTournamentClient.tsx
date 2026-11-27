@@ -25,6 +25,7 @@ import { BracketView } from "./BracketView";
 import { RoleIcon } from "./RoleIcon";
 import { SponsorsSection } from "./SponsorsSection";
 import { EditableText } from "./EditableText";
+import { PublicNavBar } from "./PublicNavBar";
 
 export interface PreviewEditConfig {
   forcedMode?: TournamentMode;
@@ -102,6 +103,10 @@ export function PublicTournamentClient({
       {!isPreview && <WinterSkinBackground />}
 
       <main className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {!isPreview && (
+          <PublicNavBar active="home" tournamentName={data.settings.name} />
+        )}
+
         {/* Hero / Winterblessed Hextech Banner */}
         <header className="hextech-card relative overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-10 sm:px-10 sm:py-12">
           <div

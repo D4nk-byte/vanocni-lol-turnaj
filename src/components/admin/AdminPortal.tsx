@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   BarChart3,
+  BookOpen,
   CheckCircle2,
   ExternalLink,
   Gift,
@@ -23,13 +24,21 @@ import { MatchesManagerSection } from "./MatchesManagerSection";
 import { SponsorsManagerSection } from "./SponsorsManagerSection";
 import { EloBalanceSection } from "./EloBalanceSection";
 import { PageTextEditorSection } from "./PageTextEditorSection";
+import { PagesEditorSection } from "./PagesEditorSection";
 
 interface AdminPortalProps {
   initialAuthenticated: boolean;
   initialData: TournamentData | null;
 }
 
-type AdminTab = "control" | "teams" | "matches" | "sponsors" | "elo" | "texts";
+type AdminTab =
+  | "control"
+  | "teams"
+  | "matches"
+  | "sponsors"
+  | "elo"
+  | "texts"
+  | "pages";
 
 export function AdminPortal({
   initialAuthenticated,
@@ -311,6 +320,19 @@ export function AdminPortal({
             <Type className="h-4 w-4" />
             <span>6. Editor textů</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("pages")}
+            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:flex-none ${
+              activeTab === "pages"
+                ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow"
+                : "text-slate-300 hover:bg-slate-900/70 hover:text-white"
+            }`}
+          >
+            <BookOpen className="h-4 w-4" />
+            <span>7. Informace &amp; Pravidla</span>
+          </button>
         </nav>
 
         {/* Active section */}
@@ -364,6 +386,14 @@ export function AdminPortal({
           {activeTab === "texts" && (
             <PageTextEditorSection
               data={data}
+              onReload={loadAdminData}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === "pages" && (
+            <PagesEditorSection
+              pages={data.pages ?? []}
               onReload={loadAdminData}
               showToast={showToast}
             />
