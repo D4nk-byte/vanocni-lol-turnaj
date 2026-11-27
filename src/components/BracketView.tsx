@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { Clock, Crown, Radio, Swords, Trophy } from "lucide-react";
 import type { Match, PublicTextsMap, Team } from "@/lib/types";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/lib/constants";
 import { TeamAvatar } from "./TeamAvatar";
 import { EditableText } from "./EditableText";
+import { BracketConnectors } from "./BracketConnectors";
 
 interface BracketViewProps {
   matches: Match[];
@@ -308,6 +310,7 @@ function BracketTreeSection({
   teamMap: Map<number, Team>;
   onSelectTeam: (team: Team) => void;
 }) {
+  const treeRef = useRef<HTMLDivElement | null>(null);
   const roundsMap = new Map<number, Match[]>();
   for (const m of matches) {
     const list = roundsMap.get(m.round) ?? [];
@@ -328,8 +331,9 @@ function BracketTreeSection({
         </h3>
       )}
 
-      <div className="overflow-x-auto pb-4">
-        <div className="inline-flex min-w-full gap-6 lg:gap-10">
+      <div ref={treeRef} className="relative overflow-x-auto pb-4">
+        <BracketConnectors containerRef={treeRef} matches={matches} />
+        <div className="relative z-10 inline-flex min-w-full gap-10 lg:gap-14">
           {sortedRounds.map((round) => {
             const roundMatches = (roundsMap.get(round) ?? []).sort(
               (a, b) => a.position - b.position || a.id - b.id
@@ -373,6 +377,7 @@ function BracketTreeSection({
                     return (
                       <div
                         key={match.id}
+                        data-match-card={match.id}
                         className={`hextech-card relative overflow-hidden rounded-xl border transition ${
                           isLive
                             ? "border-rose-500/70 shadow-[0_0_24px_-6px_rgba(244,63,94,0.45)]"

@@ -1265,21 +1265,28 @@ export function generateBracket(options: {
   teamIds?: number[];
   bestOf?: number;
   finalBestOf?: number;
+  bracketSize?: number;
 }): Match[] {
   const format = options.format ?? "SINGLE_ELIMINATION";
   const db = getDb();
   const allTeams = getTeamsWithPlayers();
   let orderedIds: number[];
 
-  if (options.teamIds && options.teamIds.length >= 2) {
+  if (options.teamIds && options.teamIds.length > 0) {
     const validSet = new Set(allTeams.map((t) => t.id));
     orderedIds = options.teamIds.filter((id) => validSet.has(id));
   } else {
     orderedIds = allTeams.map((t) => t.id);
   }
 
-  if (orderedIds.length < 2) {
-    throw new Error("Pro vygenerování pavouka jsou potřeba alespoň 2 týmy.");
+  const isTemplate =
+    typeof options.bracketSize === "number" &&
+    [4, 8, 16].includes(options.bracketSize);
+
+  if (!isTemplate && orderedIds.length < 2) {
+    throw new Error(
+      "Pro vygenerování pavouka ze zapsaných týmů jsou potřeba alespoň 2 týmy (nebo zvolte šablonu pro 4 / 8 / 16 týmů)."
+    );
   }
 
   if (options.mode === "RANDOM") {
@@ -1344,7 +1351,9 @@ export function generateBracket(options: {
         list.splice(1, 0, last);
       }
     } else if (format === "DOUBLE_ELIMINATION") {
-      const bracketSize = Math.pow(2, Math.ceil(Math.log2(orderedIds.length)));
+      const bracketSize = isTemplate
+        ? options.bracketSize!
+        : Math.pow(2, Math.ceil(Math.log2(Math.max(2, orderedIds.length))));
       const upperRounds = Math.log2(bracketSize);
       const seedOrder = buildSeedPairings(bracketSize);
 
@@ -1486,12 +1495,14 @@ export function generateBracket(options: {
 
         let status: MatchStatus = "SCHEDULED";
         let winnerId: number | null = null;
-        if (team1Id && !team2Id) {
-          status = "FINISHED";
-          winnerId = team1Id;
-        } else if (!team1Id && team2Id) {
-          status = "FINISHED";
-          winnerId = team2Id;
+        if (!isTemplate) {
+          if (team1Id && !team2Id) {
+            status = "FINISHED";
+            winnerId = team1Id;
+          } else if (!team1Id && team2Id) {
+            status = "FINISHED";
+            winnerId = team2Id;
+          }
         }
 
         db.prepare(
@@ -1509,7 +1520,9 @@ export function generateBracket(options: {
       }
     } else {
       // SINGLE_ELIMINATION
-      const bracketSize = Math.pow(2, Math.ceil(Math.log2(orderedIds.length)));
+      const bracketSize = isTemplate
+        ? options.bracketSize!
+        : Math.pow(2, Math.ceil(Math.log2(Math.max(2, orderedIds.length))));
       const totalRounds = Math.log2(bracketSize);
       const seedOrder = buildSeedPairings(bracketSize);
       const roundMatchIds: Map<number, number[]> = new Map();
@@ -1562,12 +1575,14 @@ export function generateBracket(options: {
         let status: MatchStatus = "SCHEDULED";
         let winnerId: number | null = null;
 
-        if (team1Id && !team2Id) {
-          status = "FINISHED";
-          winnerId = team1Id;
-        } else if (!team1Id && team2Id) {
-          status = "FINISHED";
-          winnerId = team2Id;
+        if (!isTemplate) {
+          if (team1Id && !team2Id) {
+            status = "FINISHED";
+            winnerId = team1Id;
+          } else if (!team1Id && team2Id) {
+            status = "FINISHED";
+            winnerId = team2Id;
+          }
         }
 
         db.prepare(

@@ -31,6 +31,9 @@ export async function POST(request: NextRequest) {
     const finalBestOf = [1, 2, 3, 5, 7].includes(Number(body?.finalBestOf))
       ? Number(body.finalBestOf)
       : 3;
+    const bracketSize = [4, 8, 16].includes(Number(body?.bracketSize))
+      ? Number(body.bracketSize)
+      : undefined;
 
     const matches = generateBracket({
       format,
@@ -38,6 +41,7 @@ export async function POST(request: NextRequest) {
       teamIds,
       bestOf,
       finalBestOf,
+      bracketSize,
     });
 
     return NextResponse.json({ matches });
