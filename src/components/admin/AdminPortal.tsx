@@ -12,6 +12,7 @@ import {
   Settings,
   Shield,
   Swords,
+  Tv,
   Type,
   Users,
   AlertCircle,
@@ -25,6 +26,7 @@ import { SponsorsManagerSection } from "./SponsorsManagerSection";
 import { EloBalanceSection } from "./EloBalanceSection";
 import { PageTextEditorSection } from "./PageTextEditorSection";
 import { PagesEditorSection } from "./PagesEditorSection";
+import { StreamersManagerSection } from "./StreamersManagerSection";
 
 interface AdminPortalProps {
   initialAuthenticated: boolean;
@@ -38,7 +40,8 @@ type AdminTab =
   | "sponsors"
   | "elo"
   | "texts"
-  | "pages";
+  | "pages"
+  | "streamers";
 
 export function AdminPortal({
   initialAuthenticated,
@@ -333,6 +336,19 @@ export function AdminPortal({
             <BookOpen className="h-4 w-4" />
             <span>7. Informace &amp; Pravidla</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("streamers")}
+            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:flex-none ${
+              activeTab === "streamers"
+                ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow"
+                : "text-slate-300 hover:bg-slate-900/70 hover:text-white"
+            }`}
+          >
+            <Tv className="h-4 w-4" />
+            <span>8. Streameři ({data.streamers?.length ?? 0})</span>
+          </button>
         </nav>
 
         {/* Active section */}
@@ -361,6 +377,7 @@ export function AdminPortal({
             <MatchesManagerSection
               teams={data.teams}
               matches={data.matches}
+              currentFormat={data.settings.bracket_format ?? "SINGLE_ELIMINATION"}
               onReload={loadAdminData}
               showToast={showToast}
             />
@@ -394,6 +411,14 @@ export function AdminPortal({
           {activeTab === "pages" && (
             <PagesEditorSection
               pages={data.pages ?? []}
+              onReload={loadAdminData}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === "streamers" && (
+            <StreamersManagerSection
+              streamers={data.streamers ?? []}
               onReload={loadAdminData}
               showToast={showToast}
             />

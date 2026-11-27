@@ -1,5 +1,5 @@
 import { isAdminAuthenticated } from "@/lib/auth";
-import { getAdminTournamentData } from "@/lib/db";
+import { ensureCloudHydrated, getAdminTournamentData } from "@/lib/db";
 import { AdminPortal } from "@/components/admin/AdminPortal";
 import type { Metadata } from "next";
 
@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
+  await ensureCloudHydrated();
   const authenticated = await isAdminAuthenticated();
   const initialData = authenticated ? getAdminTournamentData() : null;
 

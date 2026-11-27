@@ -1,18 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import { requireAdminApi } from "@/lib/api-helpers";
 
-const ALLOWED_TYPES: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "image/svg+xml": "svg",
-};
+const ALLOWED_TYPES = new Set<string>([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/svg+xml",
+]);
 
-const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_BYTES = 512 * 1024; // 512 KB (stored as persistent base64 data URI so it survives cloud restarts!)
 
 export async function POST(request: NextRequest) {
   const denied = await requireAdminApi();
@@ -29,8 +26,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const ext = ALLOWED_TYPES[file.type];
-    if (!ext) {
+    if (!ALLOWED_TYPES.has(file.type)) {
       return NextResponse.json(
         { error: "Podporované formáty jsou PNG, JPG, WEBP, GIF a SVG." },
         { status: 400 }
@@ -39,24 +35,15 @@ export async function POST(request: NextRequest) {
 
     if (file.size > MAX_BYTES) {
       return NextResponse.json(
-        { error: "Obrázek je příliš velký (maximum je 2 MB)." },
+        { error: "Obrázek je příliš velký (maximum pro ikonku je 512 KB)." },
         { status: 400 }
       );
     }
 
-    const uploadsDir = path.join(process.cwd(), "data", "uploads");
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
-    const filename = `${crypto.randomUUID()}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+    const dataUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
 
-    return NextResponse.json(
-      { url: `/api/uploads/${filename}` },
-      { status: 201 }
-    );
+    return NextResponse.json({ url: dataUrl }, { status: 201 });
   } catch {
     return NextResponse.json(
       { error: "Nahrání obrázku se nezdařilo." },

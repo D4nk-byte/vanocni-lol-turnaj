@@ -26,6 +26,7 @@ import { RoleIcon } from "./RoleIcon";
 import { SponsorsSection } from "./SponsorsSection";
 import { EditableText } from "./EditableText";
 import { PublicNavBar } from "./PublicNavBar";
+import { StreamersBar } from "./StreamersBar";
 
 export interface PreviewEditConfig {
   forcedMode?: TournamentMode;
@@ -233,6 +234,9 @@ export function PublicTournamentClient({
             </div>
           </div>
         </header>
+
+        {/* Live Streamers strip (visible in both modes if any streamer is added) */}
+        <StreamersBar streamers={data.streamers ?? []} />
 
         {/* MODE 2 (LIVE): Navigation tabs for Bracket vs Teams */}
         {isLive && (

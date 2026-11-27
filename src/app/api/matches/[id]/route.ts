@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { deleteMatch, getMatches, updateMatch } from "@/lib/db";
 import { requireAdminApi } from "@/lib/api-helpers";
-import type { MatchStatus } from "@/lib/types";
+import type { BracketGroup, MatchStatus } from "@/lib/types";
 
 const VALID_STATUSES = new Set<string>(["SCHEDULED", "LIVE", "FINISHED"]);
+const VALID_GROUPS = new Set<string>(["UPPER", "LOWER", "FINAL", "GROUP"]);
 
 export async function PATCH(
   request: NextRequest,
@@ -35,13 +36,24 @@ export async function PATCH(
       return Number.isInteger(n) && n > 0 ? n : null;
     };
 
+    const parseSlot = (val: unknown): number | null | undefined => {
+      if (val === undefined) return undefined;
+      return val === 1 || val === 2 ? val : null;
+    };
+
     const updated = updateMatch(matchId, {
       round: typeof body?.round === "number" ? body.round : undefined,
       position: typeof body?.position === "number" ? body.position : undefined,
       round_name:
         typeof body?.round_name === "string" ? body.round_name : undefined,
+      bracket_group:
+        typeof body?.bracket_group === "string" &&
+        VALID_GROUPS.has(body.bracket_group)
+          ? (body.bracket_group as BracketGroup)
+          : undefined,
       best_of:
-        typeof body?.best_of === "number" && [1, 3, 5].includes(body.best_of)
+        typeof body?.best_of === "number" &&
+        [1, 2, 3, 5, 7].includes(body.best_of)
           ? body.best_of
           : undefined,
       team1_id: parseNullableId(body?.team1_id),
@@ -57,12 +69,9 @@ export async function PATCH(
       status: body?.status as MatchStatus | undefined,
       winner_id: parseNullableId(body?.winner_id),
       next_match_id: parseNullableId(body?.next_match_id),
-      next_match_slot:
-        body?.next_match_slot === undefined
-          ? undefined
-          : body?.next_match_slot === 1 || body?.next_match_slot === 2
-          ? body.next_match_slot
-          : null,
+      next_match_slot: parseSlot(body?.next_match_slot),
+      loser_next_match_id: parseNullableId(body?.loser_next_match_id),
+      loser_next_match_slot: parseSlot(body?.loser_next_match_slot),
       scheduled_time:
         typeof body?.scheduled_time === "string"
           ? body.scheduled_time
@@ -76,7 +85,6 @@ export async function PATCH(
       );
     }
 
-    // Return all matches because winner advancement may have updated next_match
     return NextResponse.json({ match: updated, matches: getMatches() });
   } catch {
     return NextResponse.json(

@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   Crown,
+  Link2,
   ListOrdered,
   Plus,
   Save,
@@ -12,30 +13,64 @@ import {
   Trash2,
   Wand2,
 } from "lucide-react";
-import type { Match, MatchStatus, Team } from "@/lib/types";
+import type {
+  BracketFormat,
+  BracketGroup,
+  Match,
+  MatchStatus,
+  Team,
+} from "@/lib/types";
 import { getRoundLabel, MATCH_STATUS_META } from "@/lib/constants";
 
 interface MatchesManagerSectionProps {
   teams: Team[];
   matches: Match[];
+  currentFormat: BracketFormat;
   onReload: () => Promise<void>;
   showToast: (text: string, type?: "success" | "error") => void;
 }
 
+const FORMAT_OPTIONS: { value: BracketFormat; label: string; desc: string }[] = [
+  {
+    value: "SINGLE_ELIMINATION",
+    label: "Single Elimination",
+    desc: "Klasický vyřazovací pavouk – prohra znamená konec.",
+  },
+  {
+    value: "DOUBLE_ELIMINATION",
+    label: "Double Elimination",
+    desc: "Horní + Dolní pavouk + Grand Finále (poražený padá do dolního).",
+  },
+  {
+    value: "ROUND_ROBIN",
+    label: "Skupina (Každý s každým)",
+    desc: "Každý tým odehraje zápas s každým + živá tabulka pořadí.",
+  },
+];
+
+const GROUP_LABELS: Record<BracketGroup, string> = {
+  UPPER: "Horní pavouk",
+  LOWER: "Dolní pavouk",
+  FINAL: "Grand Finále",
+  GROUP: "Skupina",
+};
+
 export function MatchesManagerSection({
   teams,
   matches,
+  currentFormat,
   onReload,
   showToast,
 }: MatchesManagerSectionProps) {
-  // Generator state
+  const [format, setFormat] = useState<BracketFormat>(
+    currentFormat === "CUSTOM" ? "SINGLE_ELIMINATION" : currentFormat
+  );
   const [drawMode, setDrawMode] = useState<"RANDOM" | "SEEDED">("RANDOM");
   const [bestOf, setBestOf] = useState(1);
   const [finalBestOf, setFinalBestOf] = useState(3);
   const [seedOrder, setSeedOrder] = useState<number[]>(teams.map((t) => t.id));
   const [generating, setGenerating] = useState(false);
 
-  // Sync seedOrder when teams list changes
   useEffect(() => {
     setSeedOrder((prev) => {
       const currentIds = teams.map((t) => t.id);
@@ -45,8 +80,16 @@ export function MatchesManagerSection({
     });
   }, [teams]);
 
-  // Manual match creation state
-  const [newMatch, setNewMatch] = useState({
+  const [newMatch, setNewMatch] = useState<{
+    bracket_group: BracketGroup;
+    round: number;
+    round_name: string;
+    best_of: number;
+    team1_id: string;
+    team2_id: string;
+    scheduled_time: string;
+  }>({
+    bracket_group: "UPPER",
     round: 1,
     round_name: "",
     best_of: 1,
@@ -85,6 +128,7 @@ export function MatchesManagerSection({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          format,
           mode: drawMode,
           teamIds: drawMode === "SEEDED" ? seedOrder : undefined,
           bestOf,
@@ -97,11 +141,7 @@ export function MatchesManagerSection({
         return;
       }
       await onReload();
-      showToast(
-        drawMode === "RANDOM"
-          ? "Single Elimination pavouk byl náhodně vylosován!"
-          : "Single Elimination pavouk byl vygenerován podle ručního nasazení!"
-      );
+      showToast(`Pavouk (${format}) byl úspěšně vygenerován!`);
     } finally {
       setGenerating(false);
     }
@@ -113,6 +153,7 @@ export function MatchesManagerSection({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        bracket_group: newMatch.bracket_group,
         round: Number(newMatch.round),
         round_name: newMatch.round_name,
         best_of: Number(newMatch.best_of),
@@ -127,9 +168,10 @@ export function MatchesManagerSection({
       return;
     }
     setNewMatch({
-      round: 1,
+      bracket_group: newMatch.bracket_group,
+      round: newMatch.round,
       round_name: "",
-      best_of: 1,
+      best_of: newMatch.best_of,
       team1_id: "",
       team2_id: "",
       scheduled_time: "",
@@ -149,29 +191,30 @@ export function MatchesManagerSection({
     showToast("Zápas byl smazán.");
   }
 
-  // Group matches by round
-  const roundsMap = new Map<number, Match[]>();
-  for (const m of matches) {
-    const list = roundsMap.get(m.round) ?? [];
-    list.push(m);
-    roundsMap.set(m.round, list);
-  }
-  const sortedRounds = Array.from(roundsMap.keys()).sort((a, b) => a - b);
-  const maxRound = sortedRounds[sortedRounds.length - 1] ?? 1;
+  // Group matches by bracket_group -> round
+  const groupOrder: BracketGroup[] = ["GROUP", "UPPER", "LOWER", "FINAL"];
+  const sections = groupOrder
+    .map((g) => ({
+      group: g,
+      label: GROUP_LABELS[g],
+      matches: matches.filter((m) => (m.bracket_group || "UPPER") === g),
+    }))
+    .filter((s) => s.matches.length > 0);
 
   return (
     <div className="space-y-6">
-      {/* Auto Bracket Generator */}
+      {/* Multi-Format Bracket Generator */}
       <div className="hextech-card rounded-2xl p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#F0E6D2]">
               <Wand2 className="h-5 w-5 text-[#C89B3C]" />
-              Generátor Single Elimination pavouka
+              Generátor a formát pavouka
             </h2>
             <p className="mt-1 text-sm text-slate-400">
-              Automaticky vytvoří pavouka ze všech přihlášených týmů (
-              {teams.length}) a propojí postup vítězů do dalších kol.
+              Vyberte formát turnaje a vygenerujte pavouka pro{" "}
+              <strong className="text-slate-200">{teams.length}</strong> týmů,
+              nebo libovolný zápas upravte ručně níže.
             </p>
           </div>
 
@@ -203,11 +246,30 @@ export function MatchesManagerSection({
           </div>
         </div>
 
+        {/* 3 Format Cards */}
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          {FORMAT_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setFormat(opt.value)}
+              className={`rounded-xl border p-3.5 text-left transition ${
+                format === opt.value
+                  ? "border-[#C89B3C] bg-[#C89B3C]/15"
+                  : "border-slate-800 bg-slate-950/60 hover:border-slate-600"
+              }`}
+            >
+              <div className="text-sm font-bold text-[#F0E6D2]">{opt.label}</div>
+              <p className="mt-1 text-xs text-slate-400">{opt.desc}</p>
+            </button>
+          ))}
+        </div>
+
         {/* Manual seeding order editor */}
         {drawMode === "SEEDED" && teams.length > 0 && (
           <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
             <p className="mb-2.5 text-xs font-semibold tracking-wider text-sky-300/80 uppercase">
-              Pořadí nasazení (1. nasazený vs poslední, 2. vs předposlední...)
+              Pořadí nasazení
             </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {seedOrder.map((teamId, idx) => {
@@ -264,6 +326,7 @@ export function MatchesManagerSection({
                 className="rounded-xl border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white"
               >
                 <option value={1}>BO1</option>
+                <option value={2}>BO2</option>
                 <option value={3}>BO3</option>
                 <option value={5}>BO5</option>
               </select>
@@ -280,6 +343,7 @@ export function MatchesManagerSection({
                 <option value={1}>BO1</option>
                 <option value={3}>BO3</option>
                 <option value={5}>BO5</option>
+                <option value={7}>BO7</option>
               </select>
             </div>
           </div>
@@ -291,9 +355,7 @@ export function MatchesManagerSection({
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C89B3C] to-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow transition hover:brightness-110 disabled:opacity-50"
           >
             <Wand2 className="h-4 w-4" />
-            <span>
-              {generating ? "Generuji..." : "Vygenerovat pavouka"}
-            </span>
+            <span>{generating ? "Generuji..." : "Vygenerovat pavouka"}</span>
           </button>
         </div>
       </div>
@@ -301,10 +363,31 @@ export function MatchesManagerSection({
       {/* Manual Match Creation */}
       <form onSubmit={handleCreateMatch} className="hextech-card rounded-2xl p-6">
         <h2 className="font-display text-base font-bold text-[#F0E6D2]">
-          Ručně přidat zápas
+          Ručně přidat vlastní zápas do pavouka
         </h2>
 
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold text-slate-400 uppercase">
+              Sekce pavouka
+            </label>
+            <select
+              value={newMatch.bracket_group}
+              onChange={(e) =>
+                setNewMatch({
+                  ...newMatch,
+                  bracket_group: e.target.value as BracketGroup,
+                })
+              }
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white"
+            >
+              <option value="UPPER">Horní pavouk</option>
+              <option value="LOWER">Dolní pavouk</option>
+              <option value="FINAL">Grand Finále</option>
+              <option value="GROUP">Skupina</option>
+            </select>
+          </div>
+
           <div>
             <label className="mb-1 block text-[11px] font-semibold text-slate-400 uppercase">
               Kolo (číslo)
@@ -312,7 +395,7 @@ export function MatchesManagerSection({
             <input
               type="number"
               min={1}
-              max={10}
+              max={20}
               value={newMatch.round}
               onChange={(e) =>
                 setNewMatch({ ...newMatch, round: Number(e.target.value) })
@@ -331,7 +414,7 @@ export function MatchesManagerSection({
               onChange={(e) =>
                 setNewMatch({ ...newMatch, round_name: e.target.value })
               }
-              placeholder="např. Čtvrtfinále"
+              placeholder="např. Semifinále"
               className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
             />
           </div>
@@ -345,7 +428,7 @@ export function MatchesManagerSection({
               onChange={(e) =>
                 setNewMatch({ ...newMatch, team1_id: e.target.value })
               }
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white"
             >
               <option value="">-- TBD --</option>
               {teams.map((t) => (
@@ -365,7 +448,7 @@ export function MatchesManagerSection({
               onChange={(e) =>
                 setNewMatch({ ...newMatch, team2_id: e.target.value })
               }
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white"
             >
               <option value="">-- TBD --</option>
               {teams.map((t) => (
@@ -386,11 +469,13 @@ export function MatchesManagerSection({
                 onChange={(e) =>
                   setNewMatch({ ...newMatch, best_of: Number(e.target.value) })
                 }
-                className="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-white"
+                className="w-18 rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-white"
               >
                 <option value={1}>BO1</option>
+                <option value={2}>BO2</option>
                 <option value={3}>BO3</option>
                 <option value={5}>BO5</option>
+                <option value={7}>BO7</option>
               </select>
               <input
                 type="text"
@@ -399,7 +484,7 @@ export function MatchesManagerSection({
                   setNewMatch({ ...newMatch, scheduled_time: e.target.value })
                 }
                 placeholder="18:00"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-2 text-xs text-white"
               />
             </div>
           </div>
@@ -416,40 +501,67 @@ export function MatchesManagerSection({
         </div>
       </form>
 
-      {/* Matches List by Round */}
+      {/* Matches List grouped by Bracket Section & Round */}
       {matches.length === 0 ? (
         <div className="hextech-card rounded-2xl p-10 text-center text-sm text-slate-400">
           Zatím nejsou vytvořeny žádné zápasy. Použijte generátor pavouka nebo
           přidejte zápas ručně.
         </div>
       ) : (
-        <div className="space-y-6">
-          {sortedRounds.map((round) => {
-            const roundMatches = roundsMap.get(round) ?? [];
-            const title =
-              roundMatches[0]?.round_name || getRoundLabel(round, maxRound);
+        <div className="space-y-8">
+          {sections.map((section) => {
+            const roundsMap = new Map<number, Match[]>();
+            for (const m of section.matches) {
+              const list = roundsMap.get(m.round) ?? [];
+              list.push(m);
+              roundsMap.set(m.round, list);
+            }
+            const sortedRounds = Array.from(roundsMap.keys()).sort((a, b) => a - b);
+            const maxRound = sortedRounds[sortedRounds.length - 1] ?? 1;
 
             return (
-              <div key={round} className="space-y-3">
-                <h3 className="font-display text-base font-bold tracking-wider text-[#F0E6D2] uppercase">
-                  {title} (Kolo {round})
-                </h3>
-
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  {roundMatches.map((match) => (
-                    <MatchEditorCard
-                      key={match.id}
-                      match={match}
-                      teams={teams}
-                      onSaved={async () => {
-                        await onReload();
-                        showToast("Zápas byl uložen (vítěz automaticky posunut).");
-                      }}
-                      onError={(msg) => showToast(msg, "error")}
-                      onDelete={() => handleDeleteMatch(match.id)}
-                    />
-                  ))}
+              <div key={section.group} className="space-y-4">
+                <div className="flex items-center gap-2 border-b border-[#C89B3C]/25 pb-2">
+                  <h3 className="font-display text-lg font-bold tracking-wider text-[#C89B3C] uppercase">
+                    {section.label}
+                  </h3>
+                  <span className="text-xs text-slate-400">
+                    ({section.matches.length} zápasů)
+                  </span>
                 </div>
+
+                {sortedRounds.map((round) => {
+                  const roundMatches = roundsMap.get(round) ?? [];
+                  const title =
+                    roundMatches[0]?.round_name || getRoundLabel(round, maxRound);
+
+                  return (
+                    <div key={`${section.group}-${round}`} className="space-y-3">
+                      <h4 className="font-display text-sm font-bold tracking-wider text-[#F0E6D2] uppercase">
+                        {title} (Kolo {round})
+                      </h4>
+
+                      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        {roundMatches.map((match) => (
+                          <MatchEditorCard
+                            key={match.id}
+                            match={match}
+                            allMatches={matches}
+                            teams={teams}
+                            onSaved={async () => {
+                              await onReload();
+                              showToast(
+                                "Zápas byl uložen (postup vítěze / pád poraženého aktualizován)."
+                              );
+                            }}
+                            onError={(msg) => showToast(msg, "error")}
+                            onDelete={() => handleDeleteMatch(match.id)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             );
           })}
@@ -461,6 +573,7 @@ export function MatchesManagerSection({
 
 interface MatchEditorCardProps {
   match: Match;
+  allMatches: Match[];
   teams: Team[];
   onSaved: () => Promise<void>;
   onError: (msg: string) => void;
@@ -469,6 +582,7 @@ interface MatchEditorCardProps {
 
 function MatchEditorCard({
   match,
+  allMatches,
   teams,
   onSaved,
   onError,
@@ -488,9 +602,26 @@ function MatchEditorCard({
   );
   const [bestOf, setBestOf] = useState(match.best_of);
   const [scheduledTime, setScheduledTime] = useState(match.scheduled_time);
+  const [bracketGroup, setBracketGroup] = useState<BracketGroup>(
+    match.bracket_group || "UPPER"
+  );
+  const [round, setRound] = useState(match.round);
+  const [roundName, setRoundName] = useState(match.round_name);
+  const [nextMatchId, setNextMatchId] = useState<string>(
+    match.next_match_id ? String(match.next_match_id) : ""
+  );
+  const [nextMatchSlot, setNextMatchSlot] = useState<string>(
+    match.next_match_slot ? String(match.next_match_slot) : ""
+  );
+  const [loserNextMatchId, setLoserNextMatchId] = useState<string>(
+    match.loser_next_match_id ? String(match.loser_next_match_id) : ""
+  );
+  const [loserNextMatchSlot, setLoserNextMatchSlot] = useState<string>(
+    match.loser_next_match_slot ? String(match.loser_next_match_slot) : ""
+  );
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Sync local state when parent reloads (e.g. winner advanced into this match)
   useEffect(() => {
     setTeam1Id(match.team1_id ? String(match.team1_id) : "");
     setTeam2Id(match.team2_id ? String(match.team2_id) : "");
@@ -500,6 +631,17 @@ function MatchEditorCard({
     setWinnerId(match.winner_id ? String(match.winner_id) : "");
     setBestOf(match.best_of);
     setScheduledTime(match.scheduled_time);
+    setBracketGroup(match.bracket_group || "UPPER");
+    setRound(match.round);
+    setRoundName(match.round_name);
+    setNextMatchId(match.next_match_id ? String(match.next_match_id) : "");
+    setNextMatchSlot(match.next_match_slot ? String(match.next_match_slot) : "");
+    setLoserNextMatchId(
+      match.loser_next_match_id ? String(match.loser_next_match_id) : ""
+    );
+    setLoserNextMatchSlot(
+      match.loser_next_match_slot ? String(match.loser_next_match_slot) : ""
+    );
   }, [match]);
 
   async function saveMatch(overrides?: {
@@ -511,6 +653,9 @@ function MatchEditorCard({
     setSaving(true);
     try {
       const payload = {
+        bracket_group: bracketGroup,
+        round,
+        round_name: roundName,
         team1_id: team1Id ? Number(team1Id) : null,
         team2_id: team2Id ? Number(team2Id) : null,
         score1: overrides?.score1 ?? score1,
@@ -524,6 +669,12 @@ function MatchEditorCard({
             : null,
         best_of: bestOf,
         scheduled_time: scheduledTime,
+        next_match_id: nextMatchId ? Number(nextMatchId) : null,
+        next_match_slot: nextMatchSlot ? Number(nextMatchSlot) : null,
+        loser_next_match_id: loserNextMatchId ? Number(loserNextMatchId) : null,
+        loser_next_match_slot: loserNextMatchSlot
+          ? Number(loserNextMatchSlot)
+          : null,
       };
 
       const res = await fetch(`/api/matches/${match.id}`, {
@@ -545,12 +696,16 @@ function MatchEditorCard({
   const team1Obj = teams.find((t) => String(t.id) === team1Id);
   const team2Obj = teams.find((t) => String(t.id) === team2Id);
   const statusMeta = MATCH_STATUS_META[status];
+  const otherMatches = allMatches.filter((m) => m.id !== match.id);
 
   return (
     <div className="hextech-card rounded-2xl border border-[#C89B3C]/30 p-4">
-      {/* Top row: status, BO, time, delete */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-400">
+            #{match.id}
+          </span>
+
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as MatchStatus)}
@@ -573,8 +728,10 @@ function MatchEditorCard({
             className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs font-bold text-[#C89B3C]"
           >
             <option value={1}>BO1</option>
+            <option value={2}>BO2</option>
             <option value={3}>BO3</option>
             <option value={5}>BO5</option>
+            <option value={7}>BO7</option>
           </select>
 
           <input
@@ -582,21 +739,144 @@ function MatchEditorCard({
             value={scheduledTime}
             onChange={(e) => setScheduledTime(e.target.value)}
             placeholder="Čas (18:00)"
-            className="w-24 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+            className="w-22 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
           />
         </div>
 
-        <button
-          type="button"
-          onClick={onDelete}
-          className="rounded-lg border border-rose-500/35 p-1.5 text-rose-300 hover:bg-rose-500/20"
-          title="Smazat zápas"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+              showAdvanced
+                ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
+            }`}
+            title="Upravit kolo, název a propojení pavouka"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            Struktura
+          </button>
+
+          <button
+            type="button"
+            onClick={onDelete}
+            className="rounded-lg border border-rose-500/35 p-1.5 text-rose-300 hover:bg-rose-500/20"
+            title="Smazat zápas"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Team 1 row */}
+      {/* Advanced Structure & Bracket Wiring Drawer */}
+      {showAdvanced && (
+        <div className="mb-3 space-y-2.5 rounded-xl border border-sky-500/30 bg-slate-950/80 p-3 text-xs">
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="mb-0.5 block text-[10px] text-slate-400 uppercase">
+                Sekce
+              </label>
+              <select
+                value={bracketGroup}
+                onChange={(e) => setBracketGroup(e.target.value as BracketGroup)}
+                className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+              >
+                <option value="UPPER">Horní pavouk</option>
+                <option value="LOWER">Dolní pavouk</option>
+                <option value="FINAL">Grand Finále</option>
+                <option value="GROUP">Skupina</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-0.5 block text-[10px] text-slate-400 uppercase">
+                Kolo (číslo)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={round}
+                onChange={(e) => setRound(Number(e.target.value) || 1)}
+                className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="mb-0.5 block text-[10px] text-slate-400 uppercase">
+                Název kola
+              </label>
+              <input
+                type="text"
+                value={roundName}
+                onChange={(e) => setRoundName(e.target.value)}
+                className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-0.5 block text-[10px] text-emerald-300/80 uppercase">
+                Vítěz postupuje do zápasu
+              </label>
+              <div className="flex gap-1">
+                <select
+                  value={nextMatchId}
+                  onChange={(e) => setNextMatchId(e.target.value)}
+                  className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-white"
+                >
+                  <option value="">-- Nikam --</option>
+                  {otherMatches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      #{m.id} ({m.round_name || `Kolo ${m.round}`})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={nextMatchSlot}
+                  onChange={(e) => setNextMatchSlot(e.target.value)}
+                  className="w-16 rounded border border-slate-700 bg-slate-900 px-1 py-1 text-[11px] text-white"
+                >
+                  <option value="">Slot</option>
+                  <option value="1">Tým 1</option>
+                  <option value="2">Tým 2</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-0.5 block text-[10px] text-amber-300/80 uppercase">
+                Poražený padá do zápasu
+              </label>
+              <div className="flex gap-1">
+                <select
+                  value={loserNextMatchId}
+                  onChange={(e) => setLoserNextMatchId(e.target.value)}
+                  className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-white"
+                >
+                  <option value="">-- Nikam --</option>
+                  {otherMatches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      #{m.id} ({m.round_name || `Kolo ${m.round}`})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={loserNextMatchSlot}
+                  onChange={(e) => setLoserNextMatchSlot(e.target.value)}
+                  className="w-16 rounded border border-slate-700 bg-slate-900 px-1 py-1 text-[11px] text-white"
+                >
+                  <option value="">Slot</option>
+                  <option value="1">Tým 1</option>
+                  <option value="2">Tým 2</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Teams + Score + Winner */}
       <div className="space-y-2.5">
         <div className="flex items-center gap-2">
           <select
@@ -636,7 +916,6 @@ function MatchEditorCard({
                 score1: nextScore1,
               });
             }}
-            title="Označit jako vítěze a posunout v pavouku"
             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-bold transition disabled:opacity-30 ${
               winnerId === team1Id && team1Id !== ""
                 ? "border-[#C89B3C] bg-[#C89B3C]/25 text-[#F0E6D2]"
@@ -648,7 +927,6 @@ function MatchEditorCard({
           </button>
         </div>
 
-        {/* Team 2 row */}
         <div className="flex items-center gap-2">
           <select
             value={team2Id}
@@ -687,7 +965,6 @@ function MatchEditorCard({
                 score2: nextScore2,
               });
             }}
-            title="Označit jako vítěze a posunout v pavouku"
             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-bold transition disabled:opacity-30 ${
               winnerId === team2Id && team2Id !== ""
                 ? "border-[#C89B3C] bg-[#C89B3C]/25 text-[#F0E6D2]"
@@ -700,12 +977,11 @@ function MatchEditorCard({
         </div>
       </div>
 
-      {/* Footer: winner indicator + save */}
       <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
         <div className="text-[11px] text-slate-400">
           {winnerId ? (
             <span className="text-amber-300">
-              Postupuje:{" "}
+              Vítěz:{" "}
               <strong>
                 {winnerId === team1Id
                   ? team1Obj?.name

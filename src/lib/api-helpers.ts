@@ -38,5 +38,9 @@ export function sanitizeLogoUrl(raw: unknown): string {
   if (/^\/api\/uploads\/[a-zA-Z0-9._-]+$/.test(trimmed)) {
     return trimmed;
   }
+  // Allow embedded base64 data URIs for persistent team/sponsor/streamer icons
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[a-zA-Z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
   return sanitizeProfileUrl(trimmed);
 }

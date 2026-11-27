@@ -1,5 +1,15 @@
 export type TournamentMode = "PRE_TOURNAMENT" | "LIVE";
 
+export type BracketFormat =
+  | "SINGLE_ELIMINATION"
+  | "DOUBLE_ELIMINATION"
+  | "ROUND_ROBIN"
+  | "CUSTOM";
+
+export type BracketGroup = "UPPER" | "LOWER" | "FINAL" | "GROUP";
+
+export type StreamPlatform = "TWITCH" | "YOUTUBE" | "KICK" | "OTHER";
+
 export type PlayerRole = "TOP" | "JUNGLE" | "MID" | "ADC" | "SUPPORT" | "SUB";
 
 export type PlayerRank =
@@ -46,6 +56,7 @@ export interface TournamentSettings {
   name: string;
   subtitle: string;
   mode: TournamentMode;
+  bracket_format: BracketFormat;
   elo_offrole_threshold: number;
   elo_max_threshold: number;
   rank_points: RankPointsMap;
@@ -80,6 +91,7 @@ export interface Match {
   round: number;
   position: number;
   round_name: string;
+  bracket_group: BracketGroup;
   best_of: number;
   team1_id: number | null;
   team2_id: number | null;
@@ -89,7 +101,21 @@ export interface Match {
   winner_id: number | null;
   next_match_id: number | null;
   next_match_slot: number | null;
+  loser_next_match_id: number | null;
+  loser_next_match_slot: number | null;
   scheduled_time: string;
+  created_at: string;
+}
+
+export interface Streamer {
+  id: number;
+  name: string;
+  stream_url: string;
+  platform: StreamPlatform;
+  avatar_url: string;
+  description: string;
+  is_live: boolean;
+  sort_order: number;
   created_at: string;
 }
 
@@ -117,5 +143,6 @@ export interface TournamentData {
   teams: Team[];
   matches: Match[];
   sponsors: Sponsor[];
+  streamers: Streamer[];
   pages?: CustomPage[];
 }

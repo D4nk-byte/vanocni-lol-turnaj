@@ -1,4 +1,4 @@
-import { getPageBySlug, getSettings } from "@/lib/db";
+import { ensureCloudHydrated, getPageBySlug, getSettings } from "@/lib/db";
 import { CustomPageView } from "@/components/CustomPageView";
 import type { Metadata } from "next";
 
@@ -8,7 +8,8 @@ export const metadata: Metadata = {
   title: "Pravidla | Vánoční LoL Turnaj",
 };
 
-export default function PravidlaPage() {
+export default async function PravidlaPage() {
+  await ensureCloudHydrated();
   const page = getPageBySlug("pravidla");
   const settings = getSettings();
   return <CustomPageView page={page} settings={settings} />;

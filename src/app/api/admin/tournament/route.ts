@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminTournamentData, updateSettings } from "@/lib/db";
+import {
+  ensureCloudHydrated,
+  getAdminTournamentData,
+  updateSettings,
+} from "@/lib/db";
+import { isCloudSyncConfigured } from "@/lib/cloud-sync";
 import { requireAdminApi } from "@/lib/api-helpers";
-import type { TournamentMode } from "@/lib/types";
+import type { BracketFormat, TournamentMode } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -9,10 +14,14 @@ export async function GET() {
   const denied = await requireAdminApi();
   if (denied) return denied;
 
+  await ensureCloudHydrated();
   const data = getAdminTournamentData();
-  return NextResponse.json(data, {
-    headers: { "Cache-Control": "no-store" },
-  });
+  return NextResponse.json(
+    { ...data, cloudSyncEnabled: isCloudSyncConfigured() },
+    {
+      headers: { "Cache-Control": "no-store" },
+    }
+  );
 }
 
 export async function PATCH(request: NextRequest) {
@@ -29,10 +38,23 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    const validFormats = new Set([
+      "SINGLE_ELIMINATION",
+      "DOUBLE_ELIMINATION",
+      "ROUND_ROBIN",
+      "CUSTOM",
+    ]);
+    const bracketFormat =
+      typeof body?.bracket_format === "string" &&
+      validFormats.has(body.bracket_format)
+        ? (body.bracket_format as BracketFormat)
+        : undefined;
+
     const updated = updateSettings({
       name: typeof body?.name === "string" ? body.name : undefined,
       subtitle: typeof body?.subtitle === "string" ? body.subtitle : undefined,
       mode,
+      bracket_format: bracketFormat,
       elo_offrole_threshold:
         typeof body?.elo_offrole_threshold === "number"
           ? body.elo_offrole_threshold

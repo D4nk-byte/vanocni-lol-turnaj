@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Crown, Radio, Swords } from "lucide-react";
+import { Clock, Crown, Radio, Swords, Trophy } from "lucide-react";
 import type { Match, PublicTextsMap, Team } from "@/lib/types";
 import {
   DEFAULT_PUBLIC_TEXTS,
@@ -52,26 +52,37 @@ export function BracketView({
     );
   }
 
-  const roundsMap = new Map<number, Match[]>();
-  for (const m of matches) {
-    const list = roundsMap.get(m.round) ?? [];
-    list.push(m);
-    roundsMap.set(m.round, list);
-  }
+  const groupMatches = matches.filter((m) => m.bracket_group === "GROUP");
+  const lowerMatches = matches.filter((m) => m.bracket_group === "LOWER");
+  const finalMatches = matches.filter((m) => m.bracket_group === "FINAL");
+  const upperMatches = matches.filter(
+    (m) => !m.bracket_group || m.bracket_group === "UPPER"
+  );
 
-  const sortedRounds = Array.from(roundsMap.keys()).sort((a, b) => a - b);
-  const maxRound = sortedRounds[sortedRounds.length - 1] ?? 1;
+  // If Single Elimination (no LOWER matches), merge FINAL into the upper tree so it renders inline as the last column!
+  const hasLower = lowerMatches.length > 0;
+  const mainTreeMatches = hasLower
+    ? upperMatches
+    : [...upperMatches, ...finalMatches];
 
-  // Determine champion if final round has a single finished match with a winner
-  const finalMatches = roundsMap.get(maxRound) ?? [];
-  const finalMatch = finalMatches.length === 1 ? finalMatches[0] : null;
+  // Determine overall tournament champion
+  const candidateFinal =
+    finalMatches.length === 1
+      ? finalMatches[0]
+      : (() => {
+          const maxR = Math.max(...mainTreeMatches.map((m) => m.round), 0);
+          const lastRound = mainTreeMatches.filter((m) => m.round === maxR);
+          return lastRound.length === 1 ? lastRound[0] : null;
+        })();
+
   const champion =
-    finalMatch?.status === "FINISHED" && finalMatch.winner_id
-      ? teamMap.get(finalMatch.winner_id) ?? null
+    candidateFinal?.status === "FINISHED" && candidateFinal.winner_id
+      ? teamMap.get(candidateFinal.winner_id) ?? null
       : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      {/* Champion Banner */}
       {champion && (
         <div className="hextech-card relative overflow-hidden rounded-2xl border border-[#C89B3C]/70 p-6 text-center">
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-amber-500/10 via-sky-400/10 to-amber-500/10" />
@@ -103,7 +114,220 @@ export function BracketView({
         </div>
       )}
 
-      {/* Horizontal scrollable bracket */}
+      {/* Group Stage (Round Robin) Standings + Matches */}
+      {groupMatches.length > 0 && (
+        <div className="space-y-5">
+          <GroupStandingsTable
+            matches={groupMatches}
+            teams={teams}
+            onSelectTeam={onSelectTeam}
+          />
+          <BracketTreeSection
+            title="Zápasy skupinové fáze"
+            accent="text-sky-300"
+            matches={groupMatches}
+            teamMap={teamMap}
+            onSelectTeam={onSelectTeam}
+          />
+        </div>
+      )}
+
+      {/* Upper Bracket (or Single Elimination Tree) */}
+      {mainTreeMatches.length > 0 && (
+        <BracketTreeSection
+          title={hasLower ? "Horní pavouk (Upper Bracket)" : undefined}
+          accent="text-[#F0E6D2]"
+          matches={mainTreeMatches}
+          teamMap={teamMap}
+          onSelectTeam={onSelectTeam}
+        />
+      )}
+
+      {/* Lower Bracket (Double Elimination) */}
+      {hasLower && (
+        <BracketTreeSection
+          title="Dolní pavouk (Lower Bracket)"
+          accent="text-amber-300"
+          matches={lowerMatches}
+          teamMap={teamMap}
+          onSelectTeam={onSelectTeam}
+        />
+      )}
+
+      {/* Separate Grand Final Card when Double Elimination */}
+      {hasLower && finalMatches.length > 0 && (
+        <BracketTreeSection
+          title="Grand Finále"
+          accent="text-[#C89B3C]"
+          matches={finalMatches}
+          teamMap={teamMap}
+          onSelectTeam={onSelectTeam}
+        />
+      )}
+    </div>
+  );
+}
+
+function GroupStandingsTable({
+  matches,
+  teams,
+  onSelectTeam,
+}: {
+  matches: Match[];
+  teams: Team[];
+  onSelectTeam: (team: Team) => void;
+}) {
+  const stats = new Map<
+    number,
+    { team: Team; played: number; wins: number; losses: number; scoreFor: number; scoreAgainst: number }
+  >();
+
+  // Only include teams participating in group matches (or all teams if none assigned yet)
+  const participantIds = new Set<number>();
+  for (const m of matches) {
+    if (m.team1_id) participantIds.add(m.team1_id);
+    if (m.team2_id) participantIds.add(m.team2_id);
+  }
+
+  for (const t of teams) {
+    if (participantIds.size === 0 || participantIds.has(t.id)) {
+      stats.set(t.id, {
+        team: t,
+        played: 0,
+        wins: 0,
+        losses: 0,
+        scoreFor: 0,
+        scoreAgainst: 0,
+      });
+    }
+  }
+
+  for (const m of matches) {
+    if (m.status !== "FINISHED" || !m.team1_id || !m.team2_id) continue;
+    const s1 = stats.get(m.team1_id);
+    const s2 = stats.get(m.team2_id);
+    if (s1) {
+      s1.played++;
+      s1.scoreFor += m.score1;
+      s1.scoreAgainst += m.score2;
+      if (m.winner_id === m.team1_id) s1.wins++;
+      else if (m.winner_id === m.team2_id) s1.losses++;
+    }
+    if (s2) {
+      s2.played++;
+      s2.scoreFor += m.score2;
+      s2.scoreAgainst += m.score1;
+      if (m.winner_id === m.team2_id) s2.wins++;
+      else if (m.winner_id === m.team1_id) s2.losses++;
+    }
+  }
+
+  const rows = Array.from(stats.values()).sort(
+    (a, b) =>
+      b.wins - a.wins ||
+      b.scoreFor - b.scoreAgainst - (a.scoreFor - a.scoreAgainst) ||
+      a.team.name.localeCompare(b.team.name)
+  );
+
+  return (
+    <div className="hextech-card overflow-hidden rounded-2xl border border-[#C89B3C]/35">
+      <div className="flex items-center gap-2 border-b border-slate-800/80 px-5 py-3.5">
+        <Trophy className="h-4 w-4 text-[#C89B3C]" />
+        <h3 className="font-display text-sm font-bold tracking-wider text-[#F0E6D2] uppercase">
+          Tabulka skupiny
+        </h3>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs sm:text-sm">
+          <thead>
+            <tr className="border-b border-slate-800/80 bg-slate-950/60 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+              <th className="px-4 py-2.5">#</th>
+              <th className="px-4 py-2.5">Tým</th>
+              <th className="px-4 py-2.5 text-center">Zápasy</th>
+              <th className="px-4 py-2.5 text-center">Výhry</th>
+              <th className="px-4 py-2.5 text-center">Prohry</th>
+              <th className="px-4 py-2.5 text-center">Skóre</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/70">
+            {rows.map((r, idx) => (
+              <tr
+                key={r.team.id}
+                className="transition hover:bg-white/5"
+              >
+                <td className="px-4 py-2.5 font-bold text-[#C89B3C]">
+                  {idx + 1}.
+                </td>
+                <td className="px-4 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectTeam(r.team)}
+                    className="flex items-center gap-2.5 text-left hover:text-white"
+                  >
+                    <TeamAvatar team={r.team} size="sm" />
+                    <span className="font-semibold text-slate-100">
+                      {r.team.name}
+                    </span>
+                    <span className="text-[11px] font-bold text-sky-300/80">
+                      [{r.team.tag}]
+                    </span>
+                  </button>
+                </td>
+                <td className="px-4 py-2.5 text-center tabular-nums text-slate-300">
+                  {r.played}
+                </td>
+                <td className="px-4 py-2.5 text-center font-bold tabular-nums text-emerald-300">
+                  {r.wins}
+                </td>
+                <td className="px-4 py-2.5 text-center tabular-nums text-rose-300">
+                  {r.losses}
+                </td>
+                <td className="px-4 py-2.5 text-center font-semibold tabular-nums text-slate-200">
+                  {r.scoreFor} : {r.scoreAgainst}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function BracketTreeSection({
+  title,
+  accent,
+  matches,
+  teamMap,
+  onSelectTeam,
+}: {
+  title?: string;
+  accent: string;
+  matches: Match[];
+  teamMap: Map<number, Team>;
+  onSelectTeam: (team: Team) => void;
+}) {
+  const roundsMap = new Map<number, Match[]>();
+  for (const m of matches) {
+    const list = roundsMap.get(m.round) ?? [];
+    list.push(m);
+    roundsMap.set(m.round, list);
+  }
+
+  const sortedRounds = Array.from(roundsMap.keys()).sort((a, b) => a - b);
+  const maxRound = sortedRounds[sortedRounds.length - 1] ?? 1;
+
+  return (
+    <div className="space-y-3">
+      {title && (
+        <h3
+          className={`font-display text-base font-bold tracking-wider uppercase ${accent}`}
+        >
+          {title}
+        </h3>
+      )}
+
       <div className="overflow-x-auto pb-4">
         <div className="inline-flex min-w-full gap-6 lg:gap-10">
           {sortedRounds.map((round) => {
@@ -118,7 +342,6 @@ export function BracketView({
                 key={round}
                 className="flex min-w-[290px] flex-1 flex-col gap-4"
               >
-                {/* Round column header */}
                 <div className="flex items-center justify-between rounded-xl border border-[#C89B3C]/30 bg-slate-900/75 px-4 py-2.5">
                   <span className="font-display text-sm font-bold tracking-wider text-[#F0E6D2] uppercase">
                     {roundLabel}
@@ -133,7 +356,6 @@ export function BracketView({
                   </span>
                 </div>
 
-                {/* Matches in this round */}
                 <div className="flex flex-1 flex-col justify-around gap-4">
                   {roundMatches.map((match) => {
                     const team1 = match.team1_id
@@ -146,8 +368,7 @@ export function BracketView({
                     const isLive = match.status === "LIVE";
                     const isFinished = match.status === "FINISHED";
                     const isBye =
-                      isFinished &&
-                      ((team1 && !team2) || (!team1 && team2));
+                      isFinished && ((team1 && !team2) || (!team1 && team2));
 
                     return (
                       <div
@@ -158,7 +379,6 @@ export function BracketView({
                             : "border-[#C89B3C]/30"
                         }`}
                       >
-                        {/* Match meta header */}
                         <div className="flex items-center justify-between border-b border-slate-700/60 bg-slate-950/55 px-3.5 py-2 text-[11px]">
                           <div className="flex items-center gap-2">
                             <span
@@ -182,7 +402,6 @@ export function BracketView({
                           )}
                         </div>
 
-                        {/* Team rows */}
                         <div className="divide-y divide-slate-800/80">
                           <TeamSlotRow
                             team={team1}

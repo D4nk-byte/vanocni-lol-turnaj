@@ -2,6 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "fs";
 import path from "path";
 import type {
+  BracketFormat,
+  BracketGroup,
   CustomPage,
   Match,
   MatchStatus,
@@ -11,6 +13,8 @@ import type {
   PublicTextsMap,
   RankPointsMap,
   Sponsor,
+  Streamer,
+  StreamPlatform,
   Team,
   TournamentData,
   TournamentMode,
@@ -23,9 +27,16 @@ import {
   ROLE_ORDER,
 } from "./constants";
 import { seedInitialData } from "./seed";
+import {
+  fetchCloudSnapshot,
+  isCloudSyncConfigured,
+  pushCloudSnapshot,
+} from "./cloud-sync";
 
 const globalForDb = globalThis as unknown as {
   __tournamentDb?: DatabaseSync;
+  __cloudHydrated?: boolean;
+  __cloudHydratingPromise?: Promise<void>;
 };
 
 function toPlain<T>(row: unknown): T {
@@ -127,6 +138,18 @@ function initSchema(db: DatabaseSync) {
       content TEXT NOT NULL DEFAULT '',
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS streamers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      stream_url TEXT NOT NULL,
+      platform TEXT NOT NULL DEFAULT 'TWITCH',
+      avatar_url TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      is_live INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe schema migrations for Elo settings & individual player points
@@ -154,6 +177,11 @@ function initSchema(db: DatabaseSync) {
       `ALTER TABLE tournament_settings ADD COLUMN custom_texts_json TEXT NOT NULL DEFAULT '{}'`
     );
   }
+  if (!settingsCols.includes("bracket_format")) {
+    db.exec(
+      `ALTER TABLE tournament_settings ADD COLUMN bracket_format TEXT NOT NULL DEFAULT 'SINGLE_ELIMINATION'`
+    );
+  }
 
   const playerCols = (
     db.prepare("PRAGMA table_info(players)").all() as { name: string }[]
@@ -161,6 +189,22 @@ function initSchema(db: DatabaseSync) {
 
   if (!playerCols.includes("custom_points")) {
     db.exec("ALTER TABLE players ADD COLUMN custom_points REAL DEFAULT NULL");
+  }
+
+  const matchCols = (
+    db.prepare("PRAGMA table_info(matches)").all() as { name: string }[]
+  ).map((c) => c.name);
+
+  if (!matchCols.includes("bracket_group")) {
+    db.exec(
+      "ALTER TABLE matches ADD COLUMN bracket_group TEXT NOT NULL DEFAULT 'UPPER'"
+    );
+  }
+  if (!matchCols.includes("loser_next_match_id")) {
+    db.exec("ALTER TABLE matches ADD COLUMN loser_next_match_id INTEGER DEFAULT NULL");
+  }
+  if (!matchCols.includes("loser_next_match_slot")) {
+    db.exec("ALTER TABLE matches ADD COLUMN loser_next_match_slot INTEGER DEFAULT NULL");
   }
 
   const existingSettings = db
@@ -247,6 +291,7 @@ interface SettingsRow {
   name: string;
   subtitle: string;
   mode: TournamentMode;
+  bracket_format: BracketFormat;
   elo_offrole_threshold: number;
   elo_max_threshold: number;
   rank_points_json: string;
@@ -285,6 +330,7 @@ export function getSettings(): TournamentSettings {
     name: row.name,
     subtitle: row.subtitle,
     mode: row.mode,
+    bracket_format: row.bracket_format || "SINGLE_ELIMINATION",
     elo_offrole_threshold:
       typeof row.elo_offrole_threshold === "number"
         ? row.elo_offrole_threshold
@@ -301,6 +347,7 @@ export function updateSettings(input: {
   name?: string;
   subtitle?: string;
   mode?: TournamentMode;
+  bracket_format?: BracketFormat;
   elo_offrole_threshold?: number;
   elo_max_threshold?: number;
   rank_points?: Partial<RankPointsMap>;
@@ -312,6 +359,7 @@ export function updateSettings(input: {
   const nextSubtitle =
     input.subtitle !== undefined ? input.subtitle.trim() : current.subtitle;
   const nextMode = input.mode ?? current.mode;
+  const nextFormat = input.bracket_format ?? current.bracket_format;
   const nextOffrole =
     input.elo_offrole_threshold !== undefined &&
     Number.isFinite(input.elo_offrole_threshold)
@@ -332,7 +380,7 @@ export function updateSettings(input: {
 
   db.prepare(
     `UPDATE tournament_settings
-     SET name = ?, subtitle = ?, mode = ?,
+     SET name = ?, subtitle = ?, mode = ?, bracket_format = ?,
          elo_offrole_threshold = ?, elo_max_threshold = ?,
          rank_points_json = ?, custom_texts_json = ?, updated_at = ?
      WHERE id = 1`
@@ -340,6 +388,7 @@ export function updateSettings(input: {
     nextName || current.name,
     nextSubtitle,
     nextMode,
+    nextFormat,
     nextOffrole,
     nextMax,
     JSON.stringify(nextRankPoints),
@@ -347,6 +396,7 @@ export function updateSettings(input: {
     now
   );
 
+  scheduleCloudSync();
   return getSettings();
 }
 
@@ -464,6 +514,104 @@ export function updateSponsor(
 export function deleteSponsor(id: number): boolean {
   const db = getDb();
   const result = db.prepare("DELETE FROM sponsors WHERE id = ?").run(id);
+  if (result.changes > 0) scheduleCloudSync();
+  return result.changes > 0;
+}
+
+export function getStreamers(): Streamer[] {
+  const db = getDb();
+  const rows = toPlainArray<Omit<Streamer, "is_live"> & { is_live: number }>(
+    db
+      .prepare(
+        "SELECT * FROM streamers ORDER BY is_live DESC, sort_order ASC, id ASC"
+      )
+      .all()
+  );
+  return rows.map((r) => ({ ...r, is_live: Boolean(r.is_live) }));
+}
+
+export function createStreamer(input: {
+  name: string;
+  stream_url: string;
+  platform?: StreamPlatform;
+  avatar_url?: string;
+  description?: string;
+  is_live?: boolean;
+}): Streamer {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const maxOrderRow = db
+    .prepare("SELECT COALESCE(MAX(sort_order), 0) AS maxOrder FROM streamers")
+    .get() as { maxOrder: number };
+
+  const result = db
+    .prepare(
+      `INSERT INTO streamers (name, stream_url, platform, avatar_url, description, is_live, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      input.name.trim(),
+      input.stream_url.trim(),
+      input.platform ?? "TWITCH",
+      input.avatar_url?.trim() || "",
+      input.description?.trim() || "",
+      input.is_live ? 1 : 0,
+      maxOrderRow.maxOrder + 1,
+      now
+    );
+
+  const row = toPlain<Omit<Streamer, "is_live"> & { is_live: number }>(
+    db
+      .prepare("SELECT * FROM streamers WHERE id = ?")
+      .get(Number(result.lastInsertRowid))
+  );
+  scheduleCloudSync();
+  return { ...row, is_live: Boolean(row.is_live) };
+}
+
+export function updateStreamer(
+  id: number,
+  input: {
+    name?: string;
+    stream_url?: string;
+    platform?: StreamPlatform;
+    avatar_url?: string;
+    description?: string;
+    is_live?: boolean;
+    sort_order?: number;
+  }
+): Streamer | null {
+  const db = getDb();
+  const raw = db.prepare("SELECT * FROM streamers WHERE id = ?").get(id);
+  if (!raw) return null;
+  const existing = toPlain<Omit<Streamer, "is_live"> & { is_live: number }>(raw);
+
+  db.prepare(
+    `UPDATE streamers
+     SET name = ?, stream_url = ?, platform = ?, avatar_url = ?, description = ?, is_live = ?, sort_order = ?
+     WHERE id = ?`
+  ).run(
+    input.name !== undefined ? input.name.trim() : existing.name,
+    input.stream_url !== undefined ? input.stream_url.trim() : existing.stream_url,
+    input.platform ?? existing.platform,
+    input.avatar_url !== undefined ? input.avatar_url.trim() : existing.avatar_url,
+    input.description !== undefined ? input.description.trim() : existing.description,
+    input.is_live !== undefined ? (input.is_live ? 1 : 0) : existing.is_live,
+    input.sort_order !== undefined ? input.sort_order : existing.sort_order,
+    id
+  );
+
+  const updated = toPlain<Omit<Streamer, "is_live"> & { is_live: number }>(
+    db.prepare("SELECT * FROM streamers WHERE id = ?").get(id)
+  );
+  scheduleCloudSync();
+  return { ...updated, is_live: Boolean(updated.is_live) };
+}
+
+export function deleteStreamer(id: number): boolean {
+  const db = getDb();
+  const result = db.prepare("DELETE FROM streamers WHERE id = ?").run(id);
+  if (result.changes > 0) scheduleCloudSync();
   return result.changes > 0;
 }
 
@@ -472,7 +620,8 @@ export function getPublicTournamentData(): TournamentData {
   const teams = getTeamsWithPlayers();
   const matches = settings.mode === "LIVE" ? getMatches() : [];
   const sponsors = getSponsors();
-  return { settings, teams, matches, sponsors };
+  const streamers = getStreamers();
+  return { settings, teams, matches, sponsors, streamers };
 }
 
 export function getAdminTournamentData(): TournamentData {
@@ -480,8 +629,9 @@ export function getAdminTournamentData(): TournamentData {
   const teams = getTeamsWithPlayers();
   const matches = getMatches();
   const sponsors = getSponsors();
+  const streamers = getStreamers();
   const pages = getPages();
-  return { settings, teams, matches, sponsors, pages };
+  return { settings, teams, matches, sponsors, streamers, pages };
 }
 
 export function getPages(): CustomPage[] {
@@ -519,6 +669,7 @@ export function updatePage(
     slug
   );
 
+  scheduleCloudSync();
   return getPageBySlug(slug);
 }
 
@@ -526,7 +677,10 @@ export function exportFullBackup(): TournamentData {
   return getAdminTournamentData();
 }
 
-export function importFullBackup(backup: TournamentData): TournamentData {
+export function importFullBackup(
+  backup: TournamentData,
+  skipCloudSync = false
+): TournamentData {
   const db = getDb();
   const now = new Date().toISOString();
 
@@ -537,14 +691,15 @@ export function importFullBackup(backup: TournamentData): TournamentData {
       const s = backup.settings;
       db.prepare(
         `INSERT OR REPLACE INTO tournament_settings (
-          id, name, subtitle, mode,
+          id, name, subtitle, mode, bracket_format,
           elo_offrole_threshold, elo_max_threshold,
           rank_points_json, custom_texts_json, updated_at
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         s.name || "Vánoční LoL Turnaj 2026",
         s.subtitle ?? "",
         s.mode === "LIVE" ? "LIVE" : "PRE_TOURNAMENT",
+        s.bracket_format || "SINGLE_ELIMINATION",
         Number.isFinite(s.elo_offrole_threshold) ? s.elo_offrole_threshold : 25,
         Number.isFinite(s.elo_max_threshold) ? s.elo_max_threshold : 28,
         JSON.stringify({ ...DEFAULT_RANK_POINTS, ...(s.rank_points ?? {}) }),
@@ -553,8 +708,8 @@ export function importFullBackup(backup: TournamentData): TournamentData {
       );
     }
 
-    // Replace teams, players, matches, sponsors
-    db.exec("DELETE FROM matches; DELETE FROM players; DELETE FROM teams; DELETE FROM sponsors;");
+    // Replace teams, players, matches, sponsors, streamers
+    db.exec("DELETE FROM matches; DELETE FROM players; DELETE FROM teams; DELETE FROM sponsors; DELETE FROM streamers;");
 
     const teamIdMap = new Map<number, number>();
     const insertTeam = db.prepare(
@@ -591,15 +746,16 @@ export function importFullBackup(backup: TournamentData): TournamentData {
       }
     }
 
-    // Matches (two-pass to remap next_match_id)
+    // Matches (two-pass to remap next_match_id & loser_next_match_id)
     const matchIdMap = new Map<number, number>();
     const insertMatch = db.prepare(
       `INSERT INTO matches (
-        round, position, round_name, best_of,
+        round, position, round_name, bracket_group, best_of,
         team1_id, team2_id, score1, score2,
         status, winner_id, next_match_id, next_match_slot,
+        loser_next_match_id, loser_next_match_slot,
         scheduled_time, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?)`
     );
 
     for (const m of backup.matches ?? []) {
@@ -607,6 +763,7 @@ export function importFullBackup(backup: TournamentData): TournamentData {
         m.round,
         m.position,
         m.round_name || "",
+        m.bracket_group || "UPPER",
         m.best_of ?? 1,
         m.team1_id ? teamIdMap.get(m.team1_id) ?? null : null,
         m.team2_id ? teamIdMap.get(m.team2_id) ?? null : null,
@@ -615,22 +772,25 @@ export function importFullBackup(backup: TournamentData): TournamentData {
         m.status || "SCHEDULED",
         m.winner_id ? teamIdMap.get(m.winner_id) ?? null : null,
         m.next_match_slot ?? null,
+        m.loser_next_match_slot ?? null,
         m.scheduled_time || "",
         m.created_at || now
       );
       matchIdMap.set(m.id, Number(res.lastInsertRowid));
     }
 
-    const updateNextMatch = db.prepare(
-      "UPDATE matches SET next_match_id = ? WHERE id = ?"
+    const updateMatchLinks = db.prepare(
+      "UPDATE matches SET next_match_id = ?, loser_next_match_id = ? WHERE id = ?"
     );
     for (const m of backup.matches ?? []) {
-      if (m.next_match_id) {
-        const mappedSelf = matchIdMap.get(m.id);
-        const mappedNext = matchIdMap.get(m.next_match_id);
-        if (mappedSelf && mappedNext) {
-          updateNextMatch.run(mappedNext, mappedSelf);
-        }
+      const mappedSelf = matchIdMap.get(m.id);
+      if (!mappedSelf) continue;
+      const mappedNext = m.next_match_id ? matchIdMap.get(m.next_match_id) ?? null : null;
+      const mappedLoser = m.loser_next_match_id
+        ? matchIdMap.get(m.loser_next_match_id) ?? null
+        : null;
+      if (mappedNext || mappedLoser) {
+        updateMatchLinks.run(mappedNext, mappedLoser, mappedSelf);
       }
     }
 
@@ -648,6 +808,24 @@ export function importFullBackup(backup: TournamentData): TournamentData {
         sp.tier || "Partner",
         sp.sort_order ?? 0,
         sp.created_at || now
+      );
+    }
+
+    // Streamers
+    const insertStreamer = db.prepare(
+      `INSERT INTO streamers (name, stream_url, platform, avatar_url, description, is_live, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const st of backup.streamers ?? []) {
+      insertStreamer.run(
+        st.name,
+        st.stream_url || "",
+        st.platform || "TWITCH",
+        st.avatar_url || "",
+        st.description || "",
+        st.is_live ? 1 : 0,
+        st.sort_order ?? 0,
+        st.created_at || now
       );
     }
 
@@ -676,6 +854,9 @@ export function importFullBackup(backup: TournamentData): TournamentData {
     throw err;
   }
 
+  if (!skipCloudSync) {
+    scheduleCloudSync();
+  }
   return getAdminTournamentData();
 }
 
@@ -750,12 +931,14 @@ export function updateTeam(
   const updated = db
     .prepare("SELECT * FROM teams WHERE id = ?")
     .get(id) as unknown as Omit<Team, "players">;
+  scheduleCloudSync();
   return { ...updated, players };
 }
 
 export function deleteTeam(id: number): boolean {
   const db = getDb();
   const result = db.prepare("DELETE FROM teams WHERE id = ?").run(id);
+  if (result.changes > 0) scheduleCloudSync();
   return result.changes > 0;
 }
 
@@ -791,6 +974,7 @@ export function createPlayer(input: {
       now
     );
 
+  scheduleCloudSync();
   return toPlain<Player>(
     db.prepare("SELECT * FROM players WHERE id = ?").get(Number(result.lastInsertRowid))
   );
@@ -833,12 +1017,14 @@ export function updatePlayer(
     id
   );
 
+  scheduleCloudSync();
   return toPlain<Player>(db.prepare("SELECT * FROM players WHERE id = ?").get(id));
 }
 
 export function deletePlayer(id: number): boolean {
   const db = getDb();
   const result = db.prepare("DELETE FROM players WHERE id = ?").run(id);
+  if (result.changes > 0) scheduleCloudSync();
   return result.changes > 0;
 }
 
@@ -846,20 +1032,24 @@ export function createMatch(input: {
   round: number;
   position?: number;
   round_name?: string;
+  bracket_group?: BracketGroup;
   best_of?: number;
   team1_id?: number | null;
   team2_id?: number | null;
   scheduled_time?: string;
   next_match_id?: number | null;
   next_match_slot?: number | null;
+  loser_next_match_id?: number | null;
+  loser_next_match_slot?: number | null;
 }): Match {
   const db = getDb();
   const now = new Date().toISOString();
+  const group = input.bracket_group ?? "UPPER";
   const maxPosRow = db
     .prepare(
-      "SELECT COALESCE(MAX(position), -1) AS maxPos FROM matches WHERE round = ?"
+      "SELECT COALESCE(MAX(position), -1) AS maxPos FROM matches WHERE round = ? AND bracket_group = ?"
     )
-    .get(input.round) as { maxPos: number };
+    .get(input.round, group) as { maxPos: number };
 
   const position =
     input.position !== undefined ? input.position : maxPosRow.maxPos + 1;
@@ -867,28 +1057,35 @@ export function createMatch(input: {
   const result = db
     .prepare(
       `INSERT INTO matches (
-        round, position, round_name, best_of,
+        round, position, round_name, bracket_group, best_of,
         team1_id, team2_id, score1, score2,
         status, winner_id, next_match_id, next_match_slot,
+        loser_next_match_id, loser_next_match_slot,
         scheduled_time, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 'SCHEDULED', NULL, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 'SCHEDULED', NULL, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.round,
       position,
       input.round_name?.trim() || "",
+      group,
       input.best_of ?? 1,
       input.team1_id ?? null,
       input.team2_id ?? null,
       input.next_match_id ?? null,
       input.next_match_slot ?? null,
+      input.loser_next_match_id ?? null,
+      input.loser_next_match_slot ?? null,
       input.scheduled_time?.trim() || "",
       now
     );
 
-  return db
-    .prepare("SELECT * FROM matches WHERE id = ?")
-    .get(Number(result.lastInsertRowid)) as unknown as Match;
+  scheduleCloudSync();
+  return toPlain<Match>(
+    db
+      .prepare("SELECT * FROM matches WHERE id = ?")
+      .get(Number(result.lastInsertRowid))
+  );
 }
 
 export function updateMatch(
@@ -897,6 +1094,7 @@ export function updateMatch(
     round?: number;
     position?: number;
     round_name?: string;
+    bracket_group?: BracketGroup;
     best_of?: number;
     team1_id?: number | null;
     team2_id?: number | null;
@@ -906,14 +1104,15 @@ export function updateMatch(
     winner_id?: number | null;
     next_match_id?: number | null;
     next_match_slot?: number | null;
+    loser_next_match_id?: number | null;
+    loser_next_match_slot?: number | null;
     scheduled_time?: string;
   }
 ): Match | null {
   const db = getDb();
-  const existing = db
-    .prepare("SELECT * FROM matches WHERE id = ?")
-    .get(id) as unknown as Match | undefined;
-  if (!existing) return null;
+  const rawExisting = db.prepare("SELECT * FROM matches WHERE id = ?").get(id);
+  if (!rawExisting) return null;
+  const existing = toPlain<Match>(rawExisting);
 
   const nextTeam1 =
     input.team1_id !== undefined ? input.team1_id : existing.team1_id;
@@ -941,20 +1140,44 @@ export function updateMatch(
     input.next_match_slot !== undefined
       ? input.next_match_slot
       : existing.next_match_slot;
+  const loserNextMatchId =
+    input.loser_next_match_id !== undefined
+      ? input.loser_next_match_id
+      : existing.loser_next_match_id;
+  const loserNextMatchSlot =
+    input.loser_next_match_slot !== undefined
+      ? input.loser_next_match_slot
+      : existing.loser_next_match_slot;
+
+  const loserId =
+    nextWinner !== null
+      ? nextWinner === nextTeam1
+        ? nextTeam2
+        : nextTeam1
+      : null;
+
+  const prevLoserId =
+    existing.winner_id !== null
+      ? existing.winner_id === existing.team1_id
+        ? existing.team2_id
+        : existing.team1_id
+      : null;
 
   db.exec("BEGIN");
   try {
     db.prepare(
       `UPDATE matches
-       SET round = ?, position = ?, round_name = ?, best_of = ?,
+       SET round = ?, position = ?, round_name = ?, bracket_group = ?, best_of = ?,
            team1_id = ?, team2_id = ?, score1 = ?, score2 = ?,
            status = ?, winner_id = ?, next_match_id = ?, next_match_slot = ?,
+           loser_next_match_id = ?, loser_next_match_slot = ?,
            scheduled_time = ?
        WHERE id = ?`
     ).run(
       input.round ?? existing.round,
       input.position ?? existing.position,
       input.round_name !== undefined ? input.round_name.trim() : existing.round_name,
+      input.bracket_group ?? existing.bracket_group ?? "UPPER",
       input.best_of ?? existing.best_of,
       nextTeam1,
       nextTeam2,
@@ -964,12 +1187,15 @@ export function updateMatch(
       nextWinner,
       nextMatchId,
       nextMatchSlot,
+      loserNextMatchId,
+      loserNextMatchSlot,
       input.scheduled_time !== undefined
         ? input.scheduled_time.trim()
         : existing.scheduled_time,
       id
     );
 
+    // Auto-advance winner
     if (nextMatchId && (nextMatchSlot === 1 || nextMatchSlot === 2)) {
       const slotColumn = nextMatchSlot === 1 ? "team1_id" : "team2_id";
       if (nextWinner !== null) {
@@ -983,18 +1209,39 @@ export function updateMatch(
         ).run(nextMatchId, existing.winner_id);
       }
     }
+
+    // Auto-drop loser (Double Elimination)
+    if (
+      loserNextMatchId &&
+      (loserNextMatchSlot === 1 || loserNextMatchSlot === 2)
+    ) {
+      const slotColumn = loserNextMatchSlot === 1 ? "team1_id" : "team2_id";
+      if (loserId !== null) {
+        db.prepare(`UPDATE matches SET ${slotColumn} = ? WHERE id = ?`).run(
+          loserId,
+          loserNextMatchId
+        );
+      } else if (prevLoserId !== null && loserId === null) {
+        db.prepare(
+          `UPDATE matches SET ${slotColumn} = NULL WHERE id = ? AND ${slotColumn} = ?`
+        ).run(loserNextMatchId, prevLoserId);
+      }
+    }
+
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
 
-  return db.prepare("SELECT * FROM matches WHERE id = ?").get(id) as unknown as Match;
+  scheduleCloudSync();
+  return toPlain<Match>(db.prepare("SELECT * FROM matches WHERE id = ?").get(id));
 }
 
 export function deleteMatch(id: number): boolean {
   const db = getDb();
   const result = db.prepare("DELETE FROM matches WHERE id = ?").run(id);
+  if (result.changes > 0) scheduleCloudSync();
   return result.changes > 0;
 }
 
@@ -1012,12 +1259,14 @@ function buildSeedPairings(size: number): number[] {
   return order;
 }
 
-export function generateSingleEliminationBracket(options: {
+export function generateBracket(options: {
+  format?: BracketFormat;
   mode: "RANDOM" | "SEEDED";
   teamIds?: number[];
   bestOf?: number;
   finalBestOf?: number;
 }): Match[] {
+  const format = options.format ?? "SINGLE_ELIMINATION";
   const db = getDb();
   const allTeams = getTeamsWithPlayers();
   let orderedIds: number[];
@@ -1040,9 +1289,6 @@ export function generateSingleEliminationBracket(options: {
     }
   }
 
-  const bracketSize = Math.pow(2, Math.ceil(Math.log2(orderedIds.length)));
-  const totalRounds = Math.log2(bracketSize);
-  const seedOrder = buildSeedPairings(bracketSize);
   const defaultBo = options.bestOf ?? 1;
   const finalBo = options.finalBestOf ?? Math.max(defaultBo, 3);
   const now = new Date().toISOString();
@@ -1050,99 +1296,354 @@ export function generateSingleEliminationBracket(options: {
   db.exec("BEGIN");
   try {
     db.exec("DELETE FROM matches");
+    db.prepare(
+      "UPDATE tournament_settings SET bracket_format = ?, updated_at = ? WHERE id = 1"
+    ).run(format, now);
 
-    const roundMatchIds: Map<number, number[]> = new Map();
+    const insertMatch = db.prepare(
+      `INSERT INTO matches (
+        round, position, round_name, bracket_group, best_of,
+        team1_id, team2_id, score1, score2,
+        status, winner_id, next_match_id, next_match_slot,
+        loser_next_match_id, loser_next_match_slot,
+        scheduled_time, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 'SCHEDULED', NULL, ?, ?, ?, ?, '', ?)`
+    );
 
-    for (let round = totalRounds; round >= 1; round--) {
-      const matchesInRound = Math.pow(2, totalRounds - round);
-      const ids: number[] = [];
-      const roundName = getRoundLabel(round, totalRounds);
-      const bo = round === totalRounds ? finalBo : defaultBo;
+    if (format === "ROUND_ROBIN") {
+      // Circle method for Round Robin (Každý s každým)
+      const list: (number | null)[] = [...orderedIds];
+      if (list.length % 2 === 1) list.push(null);
+      const n = list.length;
+      const totalRounds = n - 1;
 
-      for (let pos = 0; pos < matchesInRound; pos++) {
-        let nextMatchId: number | null = null;
-        let nextMatchSlot: number | null = null;
+      for (let r = 0; r < totalRounds; r++) {
+        let pos = 0;
+        for (let i = 0; i < n / 2; i++) {
+          const t1 = list[i];
+          const t2 = list[n - 1 - i];
+          if (t1 !== null && t2 !== null) {
+            insertMatch.run(
+              r + 1,
+              pos++,
+              `${r + 1}. kolo skupiny`,
+              "GROUP",
+              defaultBo,
+              t1,
+              t2,
+              null,
+              null,
+              null,
+              null,
+              now
+            );
+          }
+        }
+        // Rotate all except index 0
+        const last = list.pop()!;
+        list.splice(1, 0, last);
+      }
+    } else if (format === "DOUBLE_ELIMINATION") {
+      const bracketSize = Math.pow(2, Math.ceil(Math.log2(orderedIds.length)));
+      const upperRounds = Math.log2(bracketSize);
+      const seedOrder = buildSeedPairings(bracketSize);
 
-        if (round < totalRounds) {
-          const nextRoundIds = roundMatchIds.get(round + 1)!;
-          nextMatchId = nextRoundIds[Math.floor(pos / 2)];
-          nextMatchSlot = pos % 2 === 0 ? 1 : 2;
+      // 1. Grand Final
+      const grandFinalId = Number(
+        insertMatch.run(
+          upperRounds + 1,
+          0,
+          "Grand Finále",
+          "FINAL",
+          finalBo,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      // 2. Upper Bracket (from final down to round 1)
+      const ubRounds = new Map<number, number[]>();
+      for (let round = upperRounds; round >= 1; round--) {
+        const count = Math.pow(2, upperRounds - round);
+        const ids: number[] = [];
+        const label =
+          round === upperRounds
+            ? "Finále horního pavouka"
+            : `Horní pavouk – ${getRoundLabel(round, upperRounds)}`;
+
+        for (let pos = 0; pos < count; pos++) {
+          const nextMatchId =
+            round === upperRounds
+              ? grandFinalId
+              : ubRounds.get(round + 1)![Math.floor(pos / 2)];
+          const nextMatchSlot = round === upperRounds ? 1 : pos % 2 === 0 ? 1 : 2;
+          const res = insertMatch.run(
+            round,
+            pos,
+            label,
+            "UPPER",
+            defaultBo,
+            null,
+            null,
+            nextMatchId,
+            nextMatchSlot,
+            null,
+            null,
+            now
+          );
+          ids.push(Number(res.lastInsertRowid));
+        }
+        ubRounds.set(round, ids);
+      }
+
+      // 3. Lower Bracket (if >= 4 bracketSize, standard 2*(upperRounds-1) LB rounds; for 2 teams just 1 LB final)
+      const lbTotalRounds = Math.max(1, (upperRounds - 1) * 2);
+      const lbRounds = new Map<number, number[]>();
+      for (let lr = lbTotalRounds; lr >= 1; lr--) {
+        // Matches halve every 2 rounds
+        const count = Math.pow(2, Math.floor((lbTotalRounds - lr) / 2));
+        const ids: number[] = [];
+        const label =
+          lr === lbTotalRounds
+            ? "Finále dolního pavouka"
+            : `Dolní pavouk – ${lr}. kolo`;
+
+        for (let pos = 0; pos < count; pos++) {
+          let nextId: number;
+          let nextSlot: number;
+          if (lr === lbTotalRounds) {
+            nextId = grandFinalId;
+            nextSlot = 2;
+          } else {
+            const nextRoundIds = lbRounds.get(lr + 1)!;
+            if (nextRoundIds.length === count) {
+              // Drop-in round next: LB winner takes slot 1, UB loser drops into slot 2
+              nextId = nextRoundIds[pos];
+              nextSlot = 1;
+            } else {
+              nextId = nextRoundIds[Math.floor(pos / 2)];
+              nextSlot = pos % 2 === 0 ? 1 : 2;
+            }
+          }
+
+          const res = insertMatch.run(
+            lr,
+            pos,
+            label,
+            "LOWER",
+            defaultBo,
+            null,
+            null,
+            nextId,
+            nextSlot,
+            null,
+            null,
+            now
+          );
+          ids.push(Number(res.lastInsertRowid));
+        }
+        lbRounds.set(lr, ids);
+      }
+
+      // Wire UB losers into LB slots
+      const updateLoserLink = db.prepare(
+        "UPDATE matches SET loser_next_match_id = ?, loser_next_match_slot = ? WHERE id = ?"
+      );
+      // UB Round 1 losers -> LB Round 1 (pairs)
+      const ub1 = ubRounds.get(1) ?? [];
+      const lb1 = lbRounds.get(1) ?? [];
+      for (let pos = 0; pos < ub1.length; pos++) {
+        if (lb1.length > 0) {
+          const targetLb = lb1[Math.floor(pos / 2)] ?? lb1[0];
+          const slot = pos % 2 === 0 ? 1 : 2;
+          updateLoserLink.run(targetLb, slot, ub1[pos]);
+        }
+      }
+      // UB Round r (r >= 2) losers -> LB Round 2*(r-1) slot 2
+      for (let r = 2; r <= upperRounds; r++) {
+        const ubR = ubRounds.get(r) ?? [];
+        const targetLbRound = lbRounds.get(Math.min(lbTotalRounds, (r - 1) * 2)) ?? [];
+        for (let pos = 0; pos < ubR.length; pos++) {
+          const targetLb = targetLbRound[pos] ?? targetLbRound[0];
+          if (targetLb) {
+            updateLoserLink.run(targetLb, 2, ubR[pos]);
+          }
+        }
+      }
+
+      // Populate UB Round 1 with seeded teams & auto-advance BYEs
+      for (let pos = 0; pos < ub1.length; pos++) {
+        const matchId = ub1[pos];
+        const seedIdx1 = seedOrder[pos * 2];
+        const seedIdx2 = seedOrder[pos * 2 + 1];
+        const team1Id = seedIdx1 < orderedIds.length ? orderedIds[seedIdx1] : null;
+        const team2Id = seedIdx2 < orderedIds.length ? orderedIds[seedIdx2] : null;
+
+        let status: MatchStatus = "SCHEDULED";
+        let winnerId: number | null = null;
+        if (team1Id && !team2Id) {
+          status = "FINISHED";
+          winnerId = team1Id;
+        } else if (!team1Id && team2Id) {
+          status = "FINISHED";
+          winnerId = team2Id;
         }
 
-        const res = db
-          .prepare(
-            `INSERT INTO matches (
-              round, position, round_name, best_of,
-              team1_id, team2_id, score1, score2,
-              status, winner_id, next_match_id, next_match_slot,
-              scheduled_time, created_at
-            ) VALUES (?, ?, ?, ?, NULL, NULL, 0, 0, 'SCHEDULED', NULL, ?, ?, '', ?)`
-          )
-          .run(round, pos, roundName, bo, nextMatchId, nextMatchSlot, now);
+        db.prepare(
+          "UPDATE matches SET team1_id = ?, team2_id = ?, status = ?, winner_id = ? WHERE id = ?"
+        ).run(team1Id, team2Id, status, winnerId, matchId);
 
-        ids.push(Number(res.lastInsertRowid));
+        if (winnerId && upperRounds > 1) {
+          const nextId = ubRounds.get(2)![Math.floor(pos / 2)];
+          const slotCol = pos % 2 === 0 ? "team1_id" : "team2_id";
+          db.prepare(`UPDATE matches SET ${slotCol} = ? WHERE id = ?`).run(
+            winnerId,
+            nextId
+          );
+        }
+      }
+    } else {
+      // SINGLE_ELIMINATION
+      const bracketSize = Math.pow(2, Math.ceil(Math.log2(orderedIds.length)));
+      const totalRounds = Math.log2(bracketSize);
+      const seedOrder = buildSeedPairings(bracketSize);
+      const roundMatchIds: Map<number, number[]> = new Map();
+
+      for (let round = totalRounds; round >= 1; round--) {
+        const matchesInRound = Math.pow(2, totalRounds - round);
+        const ids: number[] = [];
+        const roundName = getRoundLabel(round, totalRounds);
+        const bo = round === totalRounds ? finalBo : defaultBo;
+        const group: BracketGroup = round === totalRounds ? "FINAL" : "UPPER";
+
+        for (let pos = 0; pos < matchesInRound; pos++) {
+          let nextMatchId: number | null = null;
+          let nextMatchSlot: number | null = null;
+
+          if (round < totalRounds) {
+            const nextRoundIds = roundMatchIds.get(round + 1)!;
+            nextMatchId = nextRoundIds[Math.floor(pos / 2)];
+            nextMatchSlot = pos % 2 === 0 ? 1 : 2;
+          }
+
+          const res = insertMatch.run(
+            round,
+            pos,
+            roundName,
+            group,
+            bo,
+            null,
+            null,
+            nextMatchId,
+            nextMatchSlot,
+            null,
+            null,
+            now
+          );
+          ids.push(Number(res.lastInsertRowid));
+        }
+
+        roundMatchIds.set(round, ids);
       }
 
-      roundMatchIds.set(round, ids);
+      const round1Ids = roundMatchIds.get(1)!;
+      for (let pos = 0; pos < round1Ids.length; pos++) {
+        const matchId = round1Ids[pos];
+        const seedIdx1 = seedOrder[pos * 2];
+        const seedIdx2 = seedOrder[pos * 2 + 1];
+        const team1Id = seedIdx1 < orderedIds.length ? orderedIds[seedIdx1] : null;
+        const team2Id = seedIdx2 < orderedIds.length ? orderedIds[seedIdx2] : null;
+
+        let status: MatchStatus = "SCHEDULED";
+        let winnerId: number | null = null;
+
+        if (team1Id && !team2Id) {
+          status = "FINISHED";
+          winnerId = team1Id;
+        } else if (!team1Id && team2Id) {
+          status = "FINISHED";
+          winnerId = team2Id;
+        }
+
+        db.prepare(
+          `UPDATE matches SET team1_id = ?, team2_id = ?, status = ?, winner_id = ? WHERE id = ?`
+        ).run(team1Id, team2Id, status, winnerId, matchId);
+
+        if (winnerId && totalRounds > 1) {
+          const nextRoundIds = roundMatchIds.get(2)!;
+          const nextMatchId = nextRoundIds[Math.floor(pos / 2)];
+          const slotColumn = pos % 2 === 0 ? "team1_id" : "team2_id";
+          db.prepare(`UPDATE matches SET ${slotColumn} = ? WHERE id = ?`).run(
+            winnerId,
+            nextMatchId
+          );
+        }
+      }
     }
 
-    const round1Ids = roundMatchIds.get(1)!;
-    for (let pos = 0; pos < round1Ids.length; pos++) {
-      const matchId = round1Ids[pos];
-      const seedIdx1 = seedOrder[pos * 2];
-      const seedIdx2 = seedOrder[pos * 2 + 1];
-      const team1Id = seedIdx1 < orderedIds.length ? orderedIds[seedIdx1] : null;
-      const team2Id = seedIdx2 < orderedIds.length ? orderedIds[seedIdx2] : null;
-
-      let status: MatchStatus = "SCHEDULED";
-      let winnerId: number | null = null;
-
-      if (team1Id && !team2Id) {
-        status = "FINISHED";
-        winnerId = team1Id;
-      } else if (!team1Id && team2Id) {
-        status = "FINISHED";
-        winnerId = team2Id;
-      }
-
-      db.prepare(
-        `UPDATE matches SET team1_id = ?, team2_id = ?, status = ?, winner_id = ? WHERE id = ?`
-      ).run(team1Id, team2Id, status, winnerId, matchId);
-
-      if (winnerId && totalRounds > 1) {
-        const nextRoundIds = roundMatchIds.get(2)!;
-        const nextMatchId = nextRoundIds[Math.floor(pos / 2)];
-        const slotColumn = pos % 2 === 0 ? "team1_id" : "team2_id";
-        db.prepare(`UPDATE matches SET ${slotColumn} = ? WHERE id = ?`).run(
-          winnerId,
-          nextMatchId
-        );
-      }
-    }
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
 
+  scheduleCloudSync();
   return getMatches();
 }
+
+export const generateSingleEliminationBracket = generateBracket;
 
 export function clearAllTournamentData(): void {
   const db = getDb();
   db.exec("BEGIN");
   try {
-    db.exec("DELETE FROM matches; DELETE FROM players; DELETE FROM teams; DELETE FROM sponsors;");
+    db.exec("DELETE FROM matches; DELETE FROM players; DELETE FROM teams; DELETE FROM sponsors; DELETE FROM streamers;");
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
+  scheduleCloudSync();
 }
 
 export function reseedDemoData(): void {
   const db = getDb();
   seedInitialData(db, true);
+  scheduleCloudSync();
+}
+
+export async function ensureCloudHydrated(): Promise<void> {
+  if (!isCloudSyncConfigured()) return;
+  if (globalForDb.__cloudHydrated) return;
+
+  if (!globalForDb.__cloudHydratingPromise) {
+    globalForDb.__cloudHydratingPromise = (async () => {
+      try {
+        const snapshot = await fetchCloudSnapshot();
+        if (snapshot && snapshot.settings) {
+          importFullBackup(snapshot, true);
+        }
+      } finally {
+        globalForDb.__cloudHydrated = true;
+      }
+    })();
+  }
+  await globalForDb.__cloudHydratingPromise;
+}
+
+export function scheduleCloudSync(): void {
+  if (!isCloudSyncConfigured()) return;
+  try {
+    const snapshot = exportFullBackup();
+    void pushCloudSnapshot(snapshot);
+  } catch (err) {
+    console.error("[CloudSync] Failed to prepare snapshot:", err);
+  }
 }
 
 export interface LoginSecurityState {
