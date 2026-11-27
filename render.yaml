@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: vanocni-lol-turnaj
+    env: docker
+    plan: starter
+    region: frankfurt
+    disk:
+      name: tournament-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_PATH
+        value: /app/data/tournament.db
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: AUTH_SECRET
+        generateValue: true
