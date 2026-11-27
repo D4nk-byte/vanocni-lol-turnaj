@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect } from "react";
-import { ExternalLink, Users, X } from "lucide-react";
-import type { Team } from "@/lib/types";
+import { AlertCircle, AlertTriangle, ExternalLink, Users, X } from "lucide-react";
+import type { Team, TournamentSettings } from "@/lib/types";
+import { formatPoints, getTeamEloStatus } from "@/lib/constants";
 import { RoleIcon } from "./RoleIcon";
 import { RankBadge } from "./RankBadge";
 import { TeamAvatar } from "./TeamAvatar";
 
 interface TeamDetailModalProps {
   team: Team | null;
+  settings?: TournamentSettings;
   onClose: () => void;
 }
 
@@ -26,7 +28,7 @@ function getProfileLabel(url: string): string {
   }
 }
 
-export function TeamDetailModal({ team, onClose }: TeamDetailModalProps) {
+export function TeamDetailModal({ team, settings, onClose }: TeamDetailModalProps) {
   useEffect(() => {
     if (!team) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -37,6 +39,8 @@ export function TeamDetailModal({ team, onClose }: TeamDetailModalProps) {
   }, [team, onClose]);
 
   if (!team) return null;
+
+  const elo = settings ? getTeamEloStatus(team, settings) : null;
 
   return (
     <div
@@ -105,6 +109,30 @@ export function TeamDetailModal({ team, onClose }: TeamDetailModalProps) {
 
         {/* Roster list */}
         <div className="max-h-[65vh] overflow-y-auto px-6 py-5">
+          {elo?.status === "OVER_CAP" && (
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/55 bg-rose-500/15 px-4 py-3 text-xs font-medium text-rose-200">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span>
+                <strong>Moc vysoké elo:</strong> Celková síla týmu je{" "}
+                <strong>{formatPoints(elo.totalPoints)} b.</strong> (povolené
+                maximum je {formatPoints(elo.maxLimit)} b.). Tým v této sestavě
+                překračuje limit turnaje.
+              </span>
+            </div>
+          )}
+
+          {elo?.status === "OFFROLE" && (
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-400/55 bg-amber-500/15 px-4 py-3 text-xs font-medium text-amber-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+              <span>
+                <strong>Offrole:</strong> Celková síla týmu je{" "}
+                <strong>{formatPoints(elo.totalPoints)} b.</strong> (překračuje
+                offrole hranici {formatPoints(elo.offroleLimit)} b.) – hráči
+                musí hrát offrole.
+              </span>
+            </div>
+          )}
+
           <h3 className="mb-3 text-xs font-semibold tracking-widest text-sky-300/80 uppercase">
             Soupiska týmu
           </h3>

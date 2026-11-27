@@ -5,6 +5,8 @@ import type {
   PlayerRole,
   PublicTextsMap,
   RankPointsMap,
+  Team,
+  TournamentSettings,
 } from "./types";
 
 export const PLAYER_ROLES: { value: PlayerRole; label: string; shortLabel: string; order: number }[] = [
@@ -212,6 +214,38 @@ export function getPlayerPoints(
 
 export function formatPoints(value: number): string {
   return value.toFixed(2).replace(".", ",");
+}
+
+export function getTeamEloStatus(
+  team: Pick<Team, "players">,
+  settings: Pick<
+    TournamentSettings,
+    "rank_points" | "elo_offrole_threshold" | "elo_max_threshold"
+  >
+): {
+  totalPoints: number;
+  status: "OK" | "OFFROLE" | "OVER_CAP";
+  offroleLimit: number;
+  maxLimit: number;
+} {
+  const rankPoints = settings.rank_points ?? DEFAULT_RANK_POINTS;
+  const offrole = settings.elo_offrole_threshold ?? 25;
+  const max = settings.elo_max_threshold ?? 28;
+  const offroleLimit = Math.min(offrole, max);
+  const maxLimit = Math.max(offrole, max);
+
+  const totalPoints = team.players
+    .filter((p) => p.role !== "SUB")
+    .reduce((sum, p) => sum + getPlayerPoints(p, rankPoints), 0);
+
+  const status: "OK" | "OFFROLE" | "OVER_CAP" =
+    totalPoints > maxLimit
+      ? "OVER_CAP"
+      : totalPoints > offroleLimit
+      ? "OFFROLE"
+      : "OK";
+
+  return { totalPoints, status, offroleLimit, maxLimit };
 }
 
 export const DEFAULT_PUBLIC_TEXTS: PublicTextsMap = {

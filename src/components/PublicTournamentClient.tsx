@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
+  AlertTriangle,
   ChevronRight,
   Radio,
   Snowflake,
@@ -15,8 +17,9 @@ import type {
   Team,
   TournamentData,
   TournamentMode,
+  TournamentSettings,
 } from "@/lib/types";
-import { DEFAULT_PUBLIC_TEXTS } from "@/lib/constants";
+import { DEFAULT_PUBLIC_TEXTS, getTeamEloStatus } from "@/lib/constants";
 import { WinterSkinBackground } from "./WinterSkinBackground";
 import { TeamAvatar } from "./TeamAvatar";
 import { TeamDetailModal } from "./TeamDetailModal";
@@ -336,6 +339,7 @@ export function PublicTournamentClient({
                     <TeamCard
                       key={team.id}
                       team={team}
+                      settings={data.settings}
                       ctaLabel={texts.team_card_cta}
                       editable={isPreview}
                       onChangeCta={(v) =>
@@ -375,6 +379,7 @@ export function PublicTournamentClient({
 
       <TeamDetailModal
         team={selectedTeam}
+        settings={data.settings}
         onClose={() => setSelectedTeamId(null)}
       />
     </div>
@@ -383,22 +388,32 @@ export function PublicTournamentClient({
 
 function TeamCard({
   team,
+  settings,
   ctaLabel,
   editable,
   onChangeCta,
   onClick,
 }: {
   team: Team;
+  settings: TournamentSettings;
   ctaLabel: string;
   editable: boolean;
   onChangeCta: (val: string) => void;
   onClick: () => void;
 }) {
+  const elo = getTeamEloStatus(team, settings);
+
   return (
     <button
       type="button"
       onClick={onClick}
-      className="hextech-card hextech-card-hover group relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 text-left"
+      className={`hextech-card hextech-card-hover group relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 text-left ${
+        elo.status === "OVER_CAP"
+          ? "!border-rose-500/70 shadow-[0_0_20px_-8px_rgba(244,63,94,0.45)]"
+          : elo.status === "OFFROLE"
+          ? "!border-amber-400/70 shadow-[0_0_20px_-8px_rgba(251,191,36,0.4)]"
+          : ""
+      }`}
     >
       <div
         className="absolute inset-x-0 top-0 h-1 opacity-85"
@@ -423,6 +438,20 @@ function TeamCard({
         <h3 className="font-display mt-4 truncate text-lg font-bold text-[#F0E6D2] transition group-hover:text-white">
           {team.name}
         </h3>
+
+        {elo.status === "OVER_CAP" && (
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-rose-500/55 bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-200">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+            <span>Moc vysoké elo</span>
+          </div>
+        )}
+
+        {elo.status === "OFFROLE" && (
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <span>Offrole</span>
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {team.players.length > 0 ? (
