@@ -5,22 +5,15 @@ import {
   sanitizeLogoUrl,
   sanitizeProfileUrl,
 } from "@/lib/api-helpers";
+import {
+  fetchTwitchChannelInfo,
+  parseStreamUrl,
+} from "@/lib/stream-resolver";
 import type { StreamPlatform } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 const VALID_PLATFORMS = new Set<string>(["TWITCH", "YOUTUBE", "KICK", "OTHER"]);
-
-function detectPlatform(url: string, explicit?: string): StreamPlatform {
-  if (explicit && VALID_PLATFORMS.has(explicit)) {
-    return explicit as StreamPlatform;
-  }
-  const lower = url.toLowerCase();
-  if (lower.includes("twitch.tv")) return "TWITCH";
-  if (lower.includes("youtube.com") || lower.includes("youtu.be")) return "YOUTUBE";
-  if (lower.includes("kick.com")) return "KICK";
-  return "OTHER";
-}
 
 export async function GET() {
   return NextResponse.json({ streamers: getStreamers() });
@@ -32,24 +25,50 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
     const streamUrl = sanitizeProfileUrl(body?.stream_url);
 
-    if (!name || !streamUrl) {
+    if (!streamUrl) {
       return NextResponse.json(
-        { error: "Jméno streamera a platná URL streamu jsou povinné." },
+        { error: "Zadejte platnou URL adresu streamu (např. https://twitch.tv/jmeno)." },
         { status: 400 }
       );
+    }
+
+    const parsed = parseStreamUrl(streamUrl);
+    const explicitPlatform =
+      typeof body?.platform === "string" && VALID_PLATFORMS.has(body.platform)
+        ? (body.platform as StreamPlatform)
+        : parsed.platform;
+
+    // Use provided name or automatically extract the channel name from the stream URL
+    const name =
+      typeof body?.name === "string" && body.name.trim()
+        ? body.name.trim()
+        : parsed.channelName;
+
+    let avatarUrl = sanitizeLogoUrl(body?.avatar_url);
+    let description =
+      typeof body?.description === "string" ? body.description.trim() : "";
+    let isLive =
+      typeof body?.is_live === "boolean" ? body.is_live : false;
+
+    // Auto-fetch Twitch avatar, live status, and stream title
+    if (explicitPlatform === "TWITCH") {
+      const info = await fetchTwitchChannelInfo(parsed.channelName);
+      if (info) {
+        if (!avatarUrl && info.avatarUrl) avatarUrl = info.avatarUrl;
+        if (!description && info.title) description = info.title;
+        isLive = info.isLive;
+      }
     }
 
     const streamer = createStreamer({
       name,
       stream_url: streamUrl,
-      platform: detectPlatform(streamUrl, body?.platform),
-      avatar_url: sanitizeLogoUrl(body?.avatar_url),
-      description:
-        typeof body?.description === "string" ? body.description.trim() : "",
-      is_live: Boolean(body?.is_live),
+      platform: explicitPlatform,
+      avatar_url: avatarUrl,
+      description,
+      is_live: isLive,
     });
 
     return NextResponse.json({ streamer }, { status: 201 });

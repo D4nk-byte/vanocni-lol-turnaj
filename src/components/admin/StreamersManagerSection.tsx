@@ -178,25 +178,13 @@ export function StreamersManagerSection({
           Přidat streamera / živý přenos
         </h2>
         <p className="mt-1 text-sm text-slate-400">
-          Streameři se zobrazí na hlavní stránce. Jedním kliknutím u nich můžete
-          přepínat stav <strong>LIVE / Offline</strong>.
+          Stačí vložit <strong>odkaz na stream</strong> (např.{" "}
+          <code className="text-sky-300">https://twitch.tv/jmeno</code>) – jméno
+          kanálu, avatar i stav <strong>LIVE / Offline</strong> se u Twitche
+          načtou automaticky!
         </p>
 
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-sky-200/80 uppercase">
-              Jméno / kanál *
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="např. HextechTV"
-              required
-              className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-sm text-white outline-none focus:border-[#C89B3C]"
-            />
-          </div>
-
           <div>
             <label className="mb-1 block text-xs font-semibold text-sky-200/80 uppercase">
               Odkaz na stream (URL) *
@@ -212,9 +200,32 @@ export function StreamersManagerSection({
                 else if (lower.includes("youtube.com") || lower.includes("youtu.be"))
                   setPlatform("YOUTUBE");
                 else if (lower.includes("kick.com")) setPlatform("KICK");
+                // Auto-fill channel name from URL if name hasn't been typed manually
+                try {
+                  const u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
+                  const seg = u.pathname.split("/").filter(Boolean)[0] || "";
+                  if (seg && !name) {
+                    setName(seg.replace(/^@/, ""));
+                  }
+                } catch {
+                  // ignore partial URL while typing
+                }
               }}
-              placeholder="https://twitch.tv/..."
+              placeholder="https://twitch.tv/jmeno_kanalu"
               required
+              className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-sm text-white outline-none focus:border-[#C89B3C]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-sky-200/80 uppercase">
+              Jméno kanálu (vyplní se samo z URL)
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Automaticky podle odkazu..."
               className="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2 text-sm text-white outline-none focus:border-[#C89B3C]"
             />
           </div>
