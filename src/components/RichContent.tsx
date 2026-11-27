@@ -1,13 +1,17 @@
 import React from "react";
-import type { PlayerRank, TournamentSettings } from "@/lib/types";
+import { AlertCircle, AlertTriangle, Sparkles } from "lucide-react";
+import type { PlayerRank, PlayerRole, TournamentSettings } from "@/lib/types";
 import {
   DEFAULT_RANK_POINTS,
   formatPoints,
   PLAYER_RANKS,
+  PLAYER_ROLES,
 } from "@/lib/constants";
 import { RankBadge } from "./RankBadge";
+import { RoleIcon } from "./RoleIcon";
 
 const VALID_RANK_SET = new Set<string>(PLAYER_RANKS.map((r) => r.value));
+const VALID_ROLE_SET = new Set<string>(PLAYER_ROLES.map((r) => r.value));
 
 interface RichContentProps {
   content: string;
@@ -21,7 +25,8 @@ interface RichContentProps {
  * Safe, pure-React renderer for structured admin-edited tournament content.
  * Supports: #, ##, ### headings, bullet lists (- / *), numbered lists (1.),
  * callout quotes (>), horizontal rules (---), **bold**, *italic*, [label](https://url),
- * inline rank badges [rank:Diamond], and automatic scoring table [bodovani].
+ * inline rank badges [rank:Diamond], inline role icons [role:TOP], and
+ * automatic redesigned Elo scoring table [bodovani].
  */
 export function RichContent({ content, settings }: RichContentProps) {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
@@ -37,42 +42,123 @@ export function RichContent({ content, settings }: RichContentProps) {
       continue;
     }
 
-    // Automatic live rank scoring table shortcode: [bodovani]
+    // Redesigned Hextech Elo Scoring Table shortcode: [bodovani]
     if (/^\[bodovani\]$/i.test(trimmed)) {
       const rp = settings?.rank_points ?? DEFAULT_RANK_POINTS;
       const offrole = settings?.elo_offrole_threshold ?? 25;
       const max = settings?.elo_max_threshold ?? 28;
+      const safeOffrole = Math.min(offrole, max);
+      const safeMax = Math.max(offrole, max);
+
+      // Compute a visually balanced bar scale (ignore extreme outlier values like 999 for visual bar proportion)
+      const allVals = PLAYER_RANKS.map(
+        (r) => rp[r.value] ?? DEFAULT_RANK_POINTS[r.value]
+      );
+      const normalVals = allVals.filter((v) => v <= 35);
+      const barCap = Math.max(10, ...normalVals);
+
       blocks.push(
         <div
           key={`scoring-${i}`}
-          className="my-5 rounded-2xl border border-[#C89B3C]/35 bg-slate-950/65 p-4"
+          className="my-6 overflow-hidden rounded-2xl border border-[#C89B3C]/40 bg-gradient-to-b from-slate-900/90 to-slate-950/95 shadow-2xl"
         >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
-            <span className="font-display text-sm font-bold tracking-wider text-[#F0E6D2] uppercase">
-              Bodové ohodnocení ranků
-            </span>
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-200">
-                Offrole od: {formatPoints(Math.min(offrole, max))} b.
-              </span>
-              <span className="rounded-full border border-rose-500/55 bg-rose-500/15 px-2.5 py-0.5 font-semibold text-rose-200">
-                Max limit: {formatPoints(Math.max(offrole, max))} b.
-              </span>
+          {/* Top gold frost accent line */}
+          <div className="h-1 w-full bg-gradient-to-r from-sky-400 via-[#C89B3C] to-rose-500" />
+
+          {/* Header */}
+          <div className="border-b border-slate-800/90 px-5 py-4">
+            <div className="flex items-center gap-2 text-[11px] font-bold tracking-widest text-sky-300/80 uppercase">
+              <Sparkles className="h-3.5 w-3.5 text-[#C89B3C]" />
+              <span>Elo systém turnaje</span>
+            </div>
+            <h3 className="font-display hextech-gold-text mt-1 text-lg font-extrabold tracking-wide sm:text-xl">
+              Bodové ohodnocení ranků &amp; limity
+            </h3>
+
+            {/* 2 Threshold Highlight Cards */}
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-300">
+                    <AlertTriangle className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-amber-200">
+                      Offrole hranice
+                    </div>
+                    <div className="text-[11px] text-amber-100/70">
+                      Od tohoto počtu bodů tým hraje offrole
+                    </div>
+                  </div>
+                </div>
+                <span className="shrink-0 whitespace-nowrap text-base font-extrabold tabular-nums text-amber-300">
+                  {formatPoints(safeOffrole)} b.
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/45 bg-rose-500/10 px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/20 text-rose-300">
+                    <AlertCircle className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-rose-200">
+                      Maximální limit týmu
+                    </div>
+                    <div className="text-[11px] text-rose-100/70">
+                      Nad tento limit je elo týmu příliš vysoké
+                    </div>
+                  </div>
+                </div>
+                <span className="shrink-0 whitespace-nowrap text-base font-extrabold tabular-nums text-rose-300">
+                  {formatPoints(safeMax)} b.
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(185px,1fr))] gap-2.5">
-            {PLAYER_RANKS.map((r) => (
-              <div
-                key={r.value}
-                className="flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2"
-              >
-                <RankBadge rank={r.value} compact />
-                <span className="shrink-0 whitespace-nowrap text-xs font-extrabold tabular-nums text-[#F0E6D2]">
-                  {formatPoints(rp[r.value] ?? DEFAULT_RANK_POINTS[r.value])} b.
-                </span>
-              </div>
-            ))}
+          {/* Clean Tier List Rows (responsive 1-col / 2-col, never overflows) */}
+          <div className="grid grid-cols-1 gap-2 p-4 md:grid-cols-2">
+            {PLAYER_RANKS.map((r) => {
+              const pts = rp[r.value] ?? DEFAULT_RANK_POINTS[r.value];
+              const pct =
+                pts <= 0 ? 0 : Math.min(100, Math.max(8, (pts / barCap) * 100));
+
+              return (
+                <div
+                  key={r.value}
+                  className="relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-900/70 px-3.5 py-2.5 transition hover:border-[#C89B3C]/45"
+                >
+                  {/* Left color accent */}
+                  <div
+                    className="absolute inset-y-0 left-0 w-1"
+                    style={{ backgroundColor: r.dotColor }}
+                  />
+
+                  <div className="flex min-w-0 flex-1 items-center gap-3 pl-1">
+                    <div className="shrink-0">
+                      <RankBadge rank={r.value} />
+                    </div>
+
+                    {/* Visual strength bar */}
+                    <div className="hidden h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800/90 sm:block">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: r.dotColor,
+                          boxShadow: `0 0 8px ${r.dotColor}80`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <span className="shrink-0 whitespace-nowrap rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1 text-xs font-extrabold tabular-nums text-[#F0E6D2]">
+                    {formatPoints(pts)} b.
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       );
@@ -225,9 +311,9 @@ export function RichContent({ content, settings }: RichContentProps) {
 }
 
 function renderInline(text: string): React.ReactNode[] {
-  // Tokenize [rank:Name], [label](https://url), **bold**, and *italic*
+  // Tokenize [rank:Name], [role:Name], [label](https://url), **bold**, and *italic*
   const regex =
-    /(\[rank:([a-zA-Z]+)\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*)/gi;
+    /(\[rank:([a-zA-Z]+)\]|\[role:([a-zA-Z]+)\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*)/gi;
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -242,35 +328,52 @@ function renderInline(text: string): React.ReactNode[] {
       const rankKey = match[2].toUpperCase();
       if (VALID_RANK_SET.has(rankKey)) {
         parts.push(
-          <span key={`rk-${keyIdx++}`} className="mx-0.5 inline-block align-middle">
+          <span
+            key={`rk-${keyIdx++}`}
+            className="mx-0.5 inline-block align-middle"
+          >
             <RankBadge rank={rankKey as PlayerRank} compact />
           </span>
         );
       } else {
         parts.push(match[0]);
       }
-    } else if (match[3] && match[4]) {
+    } else if (match[3]) {
+      const roleKey = match[3].toUpperCase();
+      if (VALID_ROLE_SET.has(roleKey)) {
+        parts.push(
+          <span
+            key={`rl-${keyIdx++}`}
+            className="mx-0.5 inline-flex items-center rounded-md border border-[#C89B3C]/35 bg-slate-900/80 px-2 py-0.5 align-middle"
+          >
+            <RoleIcon role={roleKey as PlayerRole} className="h-3.5 w-3.5" showLabel />
+          </span>
+        );
+      } else {
+        parts.push(match[0]);
+      }
+    } else if (match[4] && match[5]) {
       parts.push(
         <a
           key={`lnk-${keyIdx++}`}
-          href={match[4]}
+          href={match[5]}
           target="_blank"
           rel="noopener noreferrer"
           className="font-semibold text-sky-300 underline decoration-sky-400/50 underline-offset-2 transition hover:text-sky-200"
         >
-          {match[3]}
+          {match[4]}
         </a>
-      );
-    } else if (match[5]) {
-      parts.push(
-        <strong key={`b-${keyIdx++}`} className="font-bold text-[#F0E6D2]">
-          {match[5]}
-        </strong>
       );
     } else if (match[6]) {
       parts.push(
-        <em key={`i-${keyIdx++}`} className="italic text-sky-100/90">
+        <strong key={`b-${keyIdx++}`} className="font-bold text-[#F0E6D2]">
           {match[6]}
+        </strong>
+      );
+    } else if (match[7]) {
+      parts.push(
+        <em key={`i-${keyIdx++}`} className="italic text-sky-100/90">
+          {match[7]}
         </em>
       );
     }
