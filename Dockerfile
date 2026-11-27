@@ -12,7 +12,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV BUILD_STANDALONE=1
-RUN npm run build
+RUN mkdir -p public && npm run build
 
 FROM base AS runner
 WORKDIR /app
@@ -23,7 +23,7 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV DATABASE_PATH=/app/data/tournament.db
 
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data /app/public
 
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
