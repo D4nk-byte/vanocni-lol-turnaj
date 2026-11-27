@@ -61,14 +61,14 @@ export function RichContent({ content, settings }: RichContentProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(185px,1fr))] gap-2.5">
             {PLAYER_RANKS.map((r) => (
               <div
                 key={r.value}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2"
+                className="flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2"
               >
                 <RankBadge rank={r.value} compact />
-                <span className="text-xs font-extrabold tabular-nums text-[#F0E6D2]">
+                <span className="shrink-0 whitespace-nowrap text-xs font-extrabold tabular-nums text-[#F0E6D2]">
                   {formatPoints(rp[r.value] ?? DEFAULT_RANK_POINTS[r.value])} b.
                 </span>
               </div>
