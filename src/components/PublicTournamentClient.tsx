@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   ChevronRight,
   Radio,
-  RefreshCw,
   Snowflake,
   Sparkles,
   Swords,
@@ -47,7 +46,6 @@ export function PublicTournamentClient({
   const [data, setData] = useState<TournamentData>(initialData);
   const [selectedTeamId, setSelectedTeamId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<"bracket" | "teams">("bracket");
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const isPreview = Boolean(previewEdit);
 
@@ -58,9 +56,8 @@ export function PublicTournamentClient({
   const selectedTeam =
     data.teams.find((t) => t.id === selectedTeamId) ?? null;
 
-  async function refreshData(showSpinner = false) {
+  async function refreshData() {
     if (isPreview) return;
-    if (showSpinner) setIsRefreshing(true);
     try {
       const res = await fetch("/api/tournament", { cache: "no-store" });
       if (res.ok) {
@@ -69,15 +66,13 @@ export function PublicTournamentClient({
       }
     } catch {
       // Ignore transient network errors
-    } finally {
-      if (showSpinner) setIsRefreshing(false);
     }
   }
 
   useEffect(() => {
     if (isPreview) return;
     const timer = setInterval(() => {
-      refreshData(false);
+      refreshData();
     }, 15000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -209,28 +204,6 @@ export function PublicTournamentClient({
                   />
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() => refreshData(true)}
-                title="Aktualizovat data"
-                className="inline-flex h-12 items-center gap-2 rounded-2xl border border-[#C89B3C]/35 bg-slate-900/70 px-4 text-xs font-semibold text-slate-200 transition hover:border-[#C89B3C]/70 hover:text-white"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 text-[#C89B3C] ${
-                    isRefreshing ? "animate-spin" : ""
-                  }`}
-                />
-                <span className="hidden sm:inline">
-                  <EditableText
-                    value={texts.refresh_button}
-                    editable={isPreview}
-                    onChange={(v) =>
-                      previewEdit?.onChangeText("refresh_button", v)
-                    }
-                  />
-                </span>
-              </button>
             </div>
           </div>
         </header>
