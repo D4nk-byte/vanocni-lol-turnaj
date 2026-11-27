@@ -6,6 +6,7 @@ import {
   sanitizeProfileUrl,
 } from "@/lib/api-helpers";
 import {
+  fetchGenericAvatar,
   fetchTwitchChannelInfo,
   parseStreamUrl,
 } from "@/lib/stream-resolver";
@@ -52,14 +53,16 @@ export async function POST(request: NextRequest) {
     let isLive =
       typeof body?.is_live === "boolean" ? body.is_live : false;
 
-    // Auto-fetch Twitch avatar, live status, and stream title
+    // Auto-fetch Twitch avatar, live status, and stream title (or og:image for YouTube/Kick/other)
     if (explicitPlatform === "TWITCH") {
-      const info = await fetchTwitchChannelInfo(parsed.channelName);
+      const info = await fetchTwitchChannelInfo(parsed.channelName, streamUrl);
       if (info) {
         if (!avatarUrl && info.avatarUrl) avatarUrl = info.avatarUrl;
         if (!description && info.title) description = info.title;
         isLive = info.isLive;
       }
+    } else if (!avatarUrl) {
+      avatarUrl = await fetchGenericAvatar(streamUrl);
     }
 
     const streamer = createStreamer({
