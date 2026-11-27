@@ -35,6 +35,11 @@ interface MatchesManagerSectionProps {
 
 const FORMAT_OPTIONS: { value: BracketFormat; label: string; desc: string }[] = [
   {
+    value: "VANOCNI_PLAYOFF",
+    label: "Vánoční Play-off (8 týmů)",
+    desc: "Přesně váš formát: P1, P2, P3, P4, Finále (BO3) + zápasy o 3., 5. a 7. místo.",
+  },
+  {
     value: "SINGLE_ELIMINATION",
     label: "Single Elimination",
     desc: "Klasický vyřazovací pavouk – prohra znamená konec.",
@@ -71,7 +76,7 @@ export function MatchesManagerSection({
   showToast,
 }: MatchesManagerSectionProps) {
   const [format, setFormat] = useState<BracketFormat>(
-    currentFormat === "CUSTOM" ? "SINGLE_ELIMINATION" : currentFormat
+    currentFormat === "CUSTOM" ? "VANOCNI_PLAYOFF" : currentFormat
   );
   const [templateSize, setTemplateSize] = useState<number>(8);
   const [drawMode, setDrawMode] = useState<"RANDOM" | "SEEDED">("RANDOM");
@@ -295,8 +300,8 @@ export function MatchesManagerSection({
           </div>
         </div>
 
-        {/* 3 Format Selector Cards */}
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        {/* Format Selector Cards */}
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {FORMAT_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -365,7 +370,7 @@ export function MatchesManagerSection({
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4">
-            {format !== "ROUND_ROBIN" && (
+            {format !== "ROUND_ROBIN" && format !== "VANOCNI_PLAYOFF" && (
               <div>
                 <label className="mb-1 block text-xs font-semibold text-sky-200/80 uppercase">
                   Velikost pavouka
@@ -819,11 +824,19 @@ function VisualMatchCard({
       }`}
     >
       {/* Top Meta Bar */}
-      <div className="mb-2.5 flex items-center justify-between gap-1.5 border-b border-slate-800 pb-2">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800 pb-2">
         <div className="flex items-center gap-1.5">
           <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
             #{match.id}
           </span>
+          <input
+            type="text"
+            value={roundName}
+            onChange={(e) => setRoundName(e.target.value)}
+            placeholder="P1 / Finále"
+            className="w-20 rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] font-bold text-[#F0E6D2]"
+            title="Název zápasu (např. P1, P3, O 5. místo, Finále)"
+          />
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as MatchStatus)}
@@ -1006,6 +1019,28 @@ function VisualMatchCard({
               onClick={() => onDisconnectLink(match.id, "WINNER")}
               className="rounded border border-slate-700 p-1 text-slate-400 hover:text-rose-300"
               title="Zrušit propojení vítěze"
+            >
+              <Unlink className="h-3 w-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onStartLink(match.id, "LOSER")}
+            className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-1 font-semibold text-amber-200 hover:bg-amber-500/25"
+            title="Kliknutím vyberte zápas, kam padne poražený (např. o 3. nebo 5. místo)"
+          >
+            <Link2 className="h-3 w-3" />
+            {match.loser_next_match_id
+              ? `Poraž. → #${match.loser_next_match_id}`
+              : "Poraž. →"}
+          </button>
+
+          {match.loser_next_match_id && (
+            <button
+              type="button"
+              onClick={() => onDisconnectLink(match.id, "LOSER")}
+              className="rounded border border-slate-700 p-1 text-slate-400 hover:text-rose-300"
+              title="Zrušit propojení poraženého"
             >
               <Unlink className="h-3 w-3" />
             </button>

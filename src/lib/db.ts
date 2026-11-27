@@ -1280,8 +1280,9 @@ export function generateBracket(options: {
   }
 
   const isTemplate =
-    typeof options.bracketSize === "number" &&
-    [4, 8, 16].includes(options.bracketSize);
+    format === "VANOCNI_PLAYOFF" ||
+    (typeof options.bracketSize === "number" &&
+      [4, 8, 16].includes(options.bracketSize));
 
   if (!isTemplate && orderedIds.length < 2) {
     throw new Error(
@@ -1317,7 +1318,185 @@ export function generateBracket(options: {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 'SCHEDULED', NULL, ?, ?, ?, ?, '', ?)`
     );
 
-    if (format === "ROUND_ROBIN") {
+    if (format === "VANOCNI_PLAYOFF") {
+      // Exact 8-team Christmas Playoff format from user's diagram:
+      // Col 1 (16:00): P1 (tým 2 vs tým 7), P2 (tým 6 vs tým 3), O 7. místo (sk. A vs sk. B)
+      // Col 2 (17:00): P3 (tým 5 vs vítěz P1), P4 (tým 1 vs vítěz P2), O 5. místo (poražený P1 vs poražený P2)
+      // Col 3 (18:00-20:00): Finále BO3 (vítěz P3 vs vítěz P4), O 3. místo (poražený P3 vs poražený P4)
+      const teamAt = (seed1Based: number) =>
+        orderedIds[seed1Based - 1] ?? null;
+
+      // Round 3: Finále & O 3. místo
+      const finalId = Number(
+        insertMatch.run(
+          3,
+          0,
+          "Finále",
+          "UPPER",
+          finalBo,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "18:00–20:00",
+        finalId
+      );
+
+      const thirdId = Number(
+        insertMatch.run(
+          3,
+          1,
+          "O 3. místo",
+          "UPPER",
+          defaultBo,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "18:00",
+        thirdId
+      );
+
+      // Round 2: P3, P4, O 5. místo
+      const p3Id = Number(
+        insertMatch.run(
+          2,
+          0,
+          "P3",
+          "UPPER",
+          defaultBo,
+          teamAt(5),
+          null,
+          finalId,
+          1,
+          thirdId,
+          1,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "17:00",
+        p3Id
+      );
+
+      const p4Id = Number(
+        insertMatch.run(
+          2,
+          1,
+          "P4",
+          "UPPER",
+          defaultBo,
+          teamAt(1),
+          null,
+          finalId,
+          2,
+          thirdId,
+          2,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "17:00",
+        p4Id
+      );
+
+      const fifthId = Number(
+        insertMatch.run(
+          2,
+          2,
+          "O 5. místo",
+          "UPPER",
+          defaultBo,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "17:00",
+        fifthId
+      );
+
+      // Round 1: P1, P2, O 7. místo
+      const p1Id = Number(
+        insertMatch.run(
+          1,
+          0,
+          "P1",
+          "UPPER",
+          defaultBo,
+          teamAt(2),
+          teamAt(7),
+          p3Id,
+          2,
+          fifthId,
+          1,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "16:00",
+        p1Id
+      );
+
+      const p2Id = Number(
+        insertMatch.run(
+          1,
+          1,
+          "P2",
+          "UPPER",
+          defaultBo,
+          teamAt(6),
+          teamAt(3),
+          p4Id,
+          2,
+          fifthId,
+          2,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "16:00",
+        p2Id
+      );
+
+      const seventhId = Number(
+        insertMatch.run(
+          1,
+          2,
+          "O 7. místo",
+          "UPPER",
+          defaultBo,
+          teamAt(4),
+          teamAt(8),
+          null,
+          null,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+      db.prepare("UPDATE matches SET scheduled_time = ? WHERE id = ?").run(
+        "16:00",
+        seventhId
+      );
+    } else if (format === "ROUND_ROBIN") {
       // Circle method for Round Robin (Každý s každým)
       const list: (number | null)[] = [...orderedIds];
       if (list.length % 2 === 1) list.push(null);

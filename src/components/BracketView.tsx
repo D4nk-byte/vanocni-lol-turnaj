@@ -297,6 +297,28 @@ function GroupStandingsTable({
   );
 }
 
+function getSlotPlaceholder(
+  match: Match,
+  slot: 1 | 2,
+  allMatches: Match[],
+  isBye: boolean
+): string {
+  if (isBye) return "Volný los (BYE)";
+  const winnerFeed = allMatches.find(
+    (m) => m.next_match_id === match.id && m.next_match_slot === slot
+  );
+  if (winnerFeed) {
+    return `Vítěz ${winnerFeed.round_name || `#${winnerFeed.id}`}`;
+  }
+  const loserFeed = allMatches.find(
+    (m) => m.loser_next_match_id === match.id && m.loser_next_match_slot === slot
+  );
+  if (loserFeed) {
+    return `Poražený ${loserFeed.round_name || `#${loserFeed.id}`}`;
+  }
+  return "TBD";
+}
+
 function BracketTreeSection({
   title,
   accent,
@@ -322,7 +344,7 @@ function BracketTreeSection({
   const maxRound = sortedRounds[sortedRounds.length - 1] ?? 1;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-6">
       {title && (
         <h3
           className={`font-display text-base font-bold tracking-wider uppercase ${accent}`}
@@ -331,36 +353,38 @@ function BracketTreeSection({
         </h3>
       )}
 
-      <div ref={treeRef} className="relative overflow-x-auto pb-4">
+      {/* Visual Connected Bracket Diagram */}
+      <div
+        ref={treeRef}
+        className="relative overflow-x-auto rounded-2xl border border-[#C89B3C]/25 bg-slate-950/35 p-4 sm:p-6"
+      >
         <BracketConnectors containerRef={treeRef} matches={matches} />
         <div className="relative z-10 inline-flex min-w-full gap-10 lg:gap-14">
           {sortedRounds.map((round) => {
             const roundMatches = (roundsMap.get(round) ?? []).sort(
               (a, b) => a.position - b.position || a.id - b.id
             );
-            const roundLabel =
-              roundMatches[0]?.round_name || getRoundLabel(round, maxRound);
+            const firstTime = roundMatches.find((m) => m.scheduled_time)?.scheduled_time;
+            const roundHeader =
+              roundMatches.length === 1 && roundMatches[0]?.round_name
+                ? roundMatches[0].round_name
+                : getRoundLabel(round, maxRound);
 
             return (
               <div
                 key={round}
                 className="flex min-w-[290px] flex-1 flex-col gap-4"
               >
-                <div className="flex items-center justify-between rounded-xl border border-[#C89B3C]/30 bg-slate-900/75 px-4 py-2.5">
+                <div className="flex items-center justify-between rounded-xl border border-[#C89B3C]/30 bg-slate-900/80 px-4 py-2.5">
                   <span className="font-display text-sm font-bold tracking-wider text-[#F0E6D2] uppercase">
-                    {roundLabel}
+                    {roundHeader}
                   </span>
-                  <span className="text-xs font-medium text-sky-300/80">
-                    {roundMatches.length}{" "}
-                    {roundMatches.length === 1
-                      ? "zápas"
-                      : roundMatches.length <= 4
-                      ? "zápasy"
-                      : "zápasů"}
+                  <span className="text-xs font-medium text-sky-300/85">
+                    {firstTime ? `start ${firstTime}` : `${roundMatches.length} záp.`}
                   </span>
                 </div>
 
-                <div className="flex flex-1 flex-col justify-around gap-4">
+                <div className="flex flex-1 flex-col justify-around gap-5">
                   {roundMatches.map((match) => {
                     const team1 = match.team1_id
                       ? teamMap.get(match.team1_id) ?? null
@@ -371,8 +395,9 @@ function BracketTreeSection({
                     const statusMeta = MATCH_STATUS_META[match.status];
                     const isLive = match.status === "LIVE";
                     const isFinished = match.status === "FINISHED";
-                    const isBye =
-                      isFinished && ((team1 && !team2) || (!team1 && team2));
+                    const isBye = Boolean(
+                      isFinished && ((team1 && !team2) || (!team1 && team2))
+                    );
 
                     return (
                       <div
@@ -384,8 +409,16 @@ function BracketTreeSection({
                             : "border-[#C89B3C]/30"
                         }`}
                       >
-                        <div className="flex items-center justify-between border-b border-slate-700/60 bg-slate-950/55 px-3.5 py-2 text-[11px]">
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 bg-slate-950/65 px-3.5 py-2 text-[11px]">
                           <div className="flex items-center gap-2">
+                            {match.round_name && (
+                              <span className="font-display font-bold tracking-wide text-[#F0E6D2]">
+                                {match.round_name}
+                              </span>
+                            )}
+                            <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-bold text-[#C89B3C]">
+                              BO{match.best_of}
+                            </span>
                             <span
                               className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${statusMeta.bgClass} ${statusMeta.textClass} ${statusMeta.borderClass}`}
                             >
@@ -393,9 +426,6 @@ function BracketTreeSection({
                                 <Radio className="h-3 w-3 animate-pulse" />
                               )}
                               {statusMeta.label}
-                            </span>
-                            <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-bold text-[#C89B3C]">
-                              BO{match.best_of}
                             </span>
                           </div>
 
@@ -421,7 +451,12 @@ function BracketTreeSection({
                               match.team1_id !== null &&
                               match.winner_id !== match.team1_id
                             }
-                            emptyLabel={isBye ? "Volný los (BYE)" : "TBD"}
+                            emptyLabel={getSlotPlaceholder(
+                              match,
+                              1,
+                              matches,
+                              isBye
+                            )}
                             onSelectTeam={onSelectTeam}
                           />
                           <TeamSlotRow
@@ -437,7 +472,12 @@ function BracketTreeSection({
                               match.team2_id !== null &&
                               match.winner_id !== match.team2_id
                             }
-                            emptyLabel={isBye ? "Volný los (BYE)" : "TBD"}
+                            emptyLabel={getSlotPlaceholder(
+                              match,
+                              2,
+                              matches,
+                              isBye
+                            )}
                             onSelectTeam={onSelectTeam}
                           />
                         </div>
@@ -448,6 +488,73 @@ function BracketTreeSection({
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Compact Match Schedule List underneath */}
+      <div className="hextech-card overflow-hidden rounded-2xl border border-[#C89B3C]/25">
+        <div className="border-b border-slate-800/80 px-5 py-3 text-xs font-bold tracking-wider text-sky-300/90 uppercase">
+          Přehledný rozpis všech zápasů
+        </div>
+        <div className="divide-y divide-slate-800/70">
+          {matches
+            .slice()
+            .sort((a, b) => a.round - b.round || a.position - b.position)
+            .map((m) => {
+              const t1 = m.team1_id ? teamMap.get(m.team1_id) ?? null : null;
+              const t2 = m.team2_id ? teamMap.get(m.team2_id) ?? null : null;
+              const sm = MATCH_STATUS_META[m.status];
+              return (
+                <div
+                  key={`list-${m.id}`}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs sm:text-sm"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="min-w-[68px] font-bold text-[#F0E6D2]">
+                      {m.round_name || `Kolo ${m.round}`}
+                    </span>
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-[#C89B3C]">
+                      BO{m.best_of}
+                    </span>
+                    {m.scheduled_time && (
+                      <span className="text-xs text-slate-400">
+                        {m.scheduled_time}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-1 flex-wrap items-center justify-center gap-2 text-center font-semibold">
+                    <span
+                      className={
+                        m.winner_id && m.winner_id === m.team1_id
+                          ? "text-[#F0E6D2]"
+                          : "text-slate-200"
+                      }
+                    >
+                      {t1 ? t1.name : getSlotPlaceholder(m, 1, matches, false)}
+                    </span>
+                    <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 font-extrabold tabular-nums text-sky-200">
+                      {m.score1} : {m.score2}
+                    </span>
+                    <span
+                      className={
+                        m.winner_id && m.winner_id === m.team2_id
+                          ? "text-[#F0E6D2]"
+                          : "text-slate-200"
+                      }
+                    >
+                      {t2 ? t2.name : getSlotPlaceholder(m, 2, matches, false)}
+                    </span>
+                  </div>
+
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${sm.bgClass} ${sm.textClass} ${sm.borderClass}`}
+                  >
+                    {sm.label}
+                  </span>
+                </div>
+              );
+            })}
         </div>
       </div>
     </div>

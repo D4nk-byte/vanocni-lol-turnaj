@@ -39,6 +39,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const validFormats = new Set([
+      "VANOCNI_PLAYOFF",
       "SINGLE_ELIMINATION",
       "DOUBLE_ELIMINATION",
       "ROUND_ROBIN",

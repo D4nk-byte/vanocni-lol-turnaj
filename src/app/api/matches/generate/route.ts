@@ -4,6 +4,7 @@ import { requireAdminApi } from "@/lib/api-helpers";
 import type { BracketFormat } from "@/lib/types";
 
 const VALID_FORMATS = new Set<string>([
+  "VANOCNI_PLAYOFF",
   "SINGLE_ELIMINATION",
   "DOUBLE_ELIMINATION",
   "ROUND_ROBIN",
