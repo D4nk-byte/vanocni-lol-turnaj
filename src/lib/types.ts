@@ -1,4 +1,4 @@
-export type TournamentMode = "PRE_TOURNAMENT" | "LIVE";
+export type TournamentMode = "LOCK_IN" | "PRE_TOURNAMENT" | "LIVE";
 
 export type BracketFormat =
   | "VANOCNI_PLAYOFF"
@@ -32,6 +32,7 @@ export type RankPointsMap = Record<PlayerRank, number>;
 
 export interface PublicTextsMap {
   edition_badge: string;
+  status_lockin_badge: string;
   status_pre_badge: string;
   status_live_badge: string;
   stat_teams_label: string;
@@ -91,6 +92,7 @@ export interface Team {
   seed_order: number;
   created_at: string;
   players: Player[];
+  player_count?: number;
 }
 
 export interface Match {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Database,
   Download,
+  Lock,
   Radio,
   RotateCcw,
   Save,
@@ -93,7 +94,9 @@ export function TournamentControlSection({
       showToast(
         mode === "LIVE"
           ? "Turnaj spuštěn! Pavouk a výsledky jsou nyní veřejně viditelné."
-          : "Přepnuto do módu Před turnajem (viditelné jsou pouze přihlášené týmy)."
+          : mode === "LOCK_IN"
+          ? "Přepnuto do Lock-in fáze (viditelné jsou pouze týmy a počet hráčů, soupisky jsou skryté)."
+          : "Přepnuto do módu Před turnajem (viditelné jsou přihlášené týmy včetně soupisek)."
       );
     } finally {
       setSwitchingMode(false);
@@ -164,7 +167,34 @@ export function TournamentControlSection({
           Změna se okamžitě projeví všem hráčům a divákům na hlavní stránce.
         </p>
 
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <button
+            type="button"
+            disabled={switchingMode}
+            onClick={() => handleModeSwitch("LOCK_IN")}
+            className={`flex flex-col items-start rounded-2xl border p-5 text-left transition ${
+              settings.mode === "LOCK_IN"
+                ? "border-sky-400 bg-sky-500/15 shadow-[0_0_24px_-8px_rgba(56,189,248,0.5)]"
+                : "border-slate-700/80 bg-slate-900/60 hover:border-slate-500"
+            }`}
+          >
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-sm font-bold text-sky-100">
+                <Lock className="h-4 w-4 text-sky-400" />
+                Lock-in fáze (Skryté soupisky)
+              </span>
+              {settings.mode === "LOCK_IN" && (
+                <span className="shrink-0 rounded-full bg-sky-400 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-950 uppercase">
+                  Aktivní
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+              Veřejnost vidí pouze přihlášené týmy a počet hráčů v každém týmu.
+              Jména hráčů, role, ranky ani detail soupisky nejsou viditelné.
+            </p>
+          </button>
+
           <button
             type="button"
             disabled={switchingMode}
@@ -175,13 +205,13 @@ export function TournamentControlSection({
                 : "border-slate-700/80 bg-slate-900/60 hover:border-slate-500"
             }`}
           >
-            <div className="flex w-full items-center justify-between">
+            <div className="flex w-full items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-sm font-bold text-[#F0E6D2]">
                 <Sparkles className="h-4 w-4 text-[#C89B3C]" />
                 Pouze přihlášené týmy (Před turnajem)
               </span>
               {settings.mode === "PRE_TOURNAMENT" && (
-                <span className="rounded-full bg-[#C89B3C] px-2.5 py-0.5 text-[10px] font-extrabold text-slate-950 uppercase">
+                <span className="shrink-0 rounded-full bg-[#C89B3C] px-2.5 py-0.5 text-[10px] font-extrabold text-slate-950 uppercase">
                   Aktivní
                 </span>
               )}
@@ -202,13 +232,13 @@ export function TournamentControlSection({
                 : "border-slate-700/80 bg-slate-900/60 hover:border-slate-500"
             }`}
           >
-            <div className="flex w-full items-center justify-between">
+            <div className="flex w-full items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-sm font-bold text-white">
                 <Radio className="h-4 w-4 text-rose-400" />
                 Turnaj spuštěn (Pavouk a výsledky)
               </span>
               {settings.mode === "LIVE" && (
-                <span className="rounded-full bg-rose-500 px-2.5 py-0.5 text-[10px] font-extrabold text-white uppercase">
+                <span className="shrink-0 rounded-full bg-rose-500 px-2.5 py-0.5 text-[10px] font-extrabold text-white uppercase">
                   Aktivní
                 </span>
               )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Radio, RotateCcw, Save, Sparkles, Type } from "lucide-react";
+import { Eye, Lock, Radio, RotateCcw, Save, Sparkles, Type } from "lucide-react";
 import type {
   PublicTextsMap,
   TournamentData,
@@ -113,6 +113,18 @@ export function PageTextEditorSection({
         <div className="flex flex-wrap items-center gap-2">
           {/* Preview mode toggle (does not change live mode, only lets admin edit texts in both views) */}
           <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950/80 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setPreviewMode("LOCK_IN")}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition ${
+                previewMode === "LOCK_IN"
+                  ? "bg-sky-400 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <Lock className="h-3.5 w-3.5" />
+              Lock-in
+            </button>
             <button
               type="button"
               onClick={() => setPreviewMode("PRE_TOURNAMENT")}

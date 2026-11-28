@@ -63,7 +63,7 @@ function initSchema(db: DatabaseSync) {
       id INTEGER PRIMARY KEY CHECK (id = 1),
       name TEXT NOT NULL,
       subtitle TEXT NOT NULL,
-      mode TEXT NOT NULL CHECK (mode IN ('PRE_TOURNAMENT', 'LIVE')) DEFAULT 'PRE_TOURNAMENT',
+      mode TEXT NOT NULL CHECK (mode IN ('LOCK_IN', 'PRE_TOURNAMENT', 'LIVE')) DEFAULT 'PRE_TOURNAMENT',
       updated_at TEXT NOT NULL
     );
 
@@ -201,6 +201,54 @@ function initSchema(db: DatabaseSync) {
     db.exec(
       "ALTER TABLE tournament_settings ADD COLUMN elo_flex_weight REAL NOT NULL DEFAULT 100"
     );
+  }
+
+  // Migrate tournament_settings CHECK constraint to include 'LOCK_IN' if needed
+  const settingsTableRow = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tournament_settings'"
+    )
+    .get() as { sql?: string } | undefined;
+
+  if (settingsTableRow?.sql && !settingsTableRow.sql.includes("LOCK_IN")) {
+    db.exec("BEGIN");
+    try {
+      db.exec(`
+        CREATE TABLE tournament_settings_new (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          name TEXT NOT NULL,
+          subtitle TEXT NOT NULL,
+          mode TEXT NOT NULL CHECK (mode IN ('LOCK_IN', 'PRE_TOURNAMENT', 'LIVE')) DEFAULT 'PRE_TOURNAMENT',
+          updated_at TEXT NOT NULL,
+          elo_offrole_threshold REAL NOT NULL DEFAULT 25,
+          elo_max_threshold REAL NOT NULL DEFAULT 28,
+          rank_points_json TEXT NOT NULL DEFAULT '${JSON.stringify(DEFAULT_RANK_POINTS)}',
+          custom_texts_json TEXT NOT NULL DEFAULT '{}',
+          bracket_format TEXT NOT NULL DEFAULT 'SINGLE_ELIMINATION',
+          elo_current_weight REAL NOT NULL DEFAULT 60,
+          elo_peak_years REAL NOT NULL DEFAULT 2,
+          elo_flex_weight REAL NOT NULL DEFAULT 100
+        );
+        INSERT INTO tournament_settings_new (
+          id, name, subtitle, mode, updated_at,
+          elo_offrole_threshold, elo_max_threshold,
+          rank_points_json, custom_texts_json, bracket_format,
+          elo_current_weight, elo_peak_years, elo_flex_weight
+        )
+        SELECT
+          id, name, subtitle, mode, updated_at,
+          elo_offrole_threshold, elo_max_threshold,
+          rank_points_json, custom_texts_json, bracket_format,
+          elo_current_weight, elo_peak_years, elo_flex_weight
+        FROM tournament_settings;
+        DROP TABLE tournament_settings;
+        ALTER TABLE tournament_settings_new RENAME TO tournament_settings;
+      `);
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
   }
 
   const playerCols = (
@@ -904,7 +952,15 @@ export function deleteStreamer(id: number): boolean {
 
 export function getPublicTournamentData(): TournamentData {
   const settings = getSettings();
-  const teams = getTeamsWithPlayers();
+  const rawTeams = getTeamsWithPlayers();
+  const teams =
+    settings.mode === "LOCK_IN"
+      ? rawTeams.map((t) => ({
+          ...t,
+          player_count: t.players.length,
+          players: [],
+        }))
+      : rawTeams;
   const matches = settings.mode === "LIVE" ? getMatches() : [];
   const sponsors = getSponsors();
   const streamers = getStreamers();
@@ -986,7 +1042,11 @@ export function importFullBackup(
       ).run(
         s.name || "Vánoční LoL Turnaj 2026",
         s.subtitle ?? "",
-        s.mode === "LIVE" ? "LIVE" : "PRE_TOURNAMENT",
+        s.mode === "LIVE"
+          ? "LIVE"
+          : s.mode === "LOCK_IN"
+          ? "LOCK_IN"
+          : "PRE_TOURNAMENT",
         s.bracket_format || "SINGLE_ELIMINATION",
         Number.isFinite(s.elo_offrole_threshold) ? s.elo_offrole_threshold : 25,
         Number.isFinite(s.elo_max_threshold) ? s.elo_max_threshold : 28,

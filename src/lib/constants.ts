@@ -297,6 +297,7 @@ export function getTeamEloStatus(
 
 export const DEFAULT_PUBLIC_TEXTS: PublicTextsMap = {
   edition_badge: "Winterblessed Edition",
+  status_lockin_badge: "Lock-in fáze • Soupisky skryté",
   status_pre_badge: "Registrace / Čeká se na start",
   status_live_badge: "Turnaj probíhá",
   stat_teams_label: "Týmů",

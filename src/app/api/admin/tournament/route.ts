@@ -31,7 +31,12 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     const mode = body?.mode as TournamentMode | undefined;
-    if (mode !== undefined && mode !== "PRE_TOURNAMENT" && mode !== "LIVE") {
+    if (
+      mode !== undefined &&
+      mode !== "LOCK_IN" &&
+      mode !== "PRE_TOURNAMENT" &&
+      mode !== "LIVE"
+    ) {
       return NextResponse.json(
         { error: "Neplatný mód turnaje." },
         { status: 400 }

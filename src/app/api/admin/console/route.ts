@@ -311,7 +311,7 @@ export async function POST(request: NextRequest) {
           { level: "info", text: "player delete \"<RiotID>\"" },
           { level: "info", text: "opgg \"<RiotID>\"  |  opgg sync <tým|all>" },
           { level: "info", text: "elo show  |  elo set <offrole|max|ratio|flex|peakyears> <hodnota>  |  elo rank <RANK> <body>" },
-          { level: "info", text: "mode <live|pre>  |  tournament name \"<název>\"  |  tournament subtitle \"<podtitulek>\"" },
+          { level: "info", text: "mode <lockin|pre|live>  |  tournament name \"<název>\"  |  tournament subtitle \"<podtitulek>\"" },
           { level: "info", text: "match list  |  match score <id> <s1> <s2> [FINISHED|LIVE|SCHEDULED]  |  match assign <id> <tým1|-> <tým2|->" },
           { level: "info", text: "sponsor list  |  sponsor add \"<název>\" [url] [tier]  |  sponsor delete <název|id>" },
           { level: "info", text: "streamer list  |  streamer add \"<název>\" <url> [live|offline]  |  streamer delete <název|id>" },
@@ -846,8 +846,14 @@ export async function POST(request: NextRequest) {
             level: "success",
             text: "Turnaj přepnut do režimu PRE_TOURNAMENT.",
           });
+        } else if (sub === "lockin" || sub === "lock_in" || sub === "lock-in") {
+          updateSettings({ mode: "LOCK_IN" });
+          output.push({
+            level: "success",
+            text: "Turnaj přepnut do režimu LOCK_IN (soupisky jsou skryté).",
+          });
         } else {
-          output.push({ level: "error", text: "Použití: mode <live|pre>" });
+          output.push({ level: "error", text: "Použití: mode <lockin|pre|live>" });
         }
         continue;
       }

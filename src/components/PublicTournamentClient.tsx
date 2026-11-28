@@ -5,6 +5,7 @@ import {
   AlertCircle,
   AlertTriangle,
   ChevronRight,
+  Lock,
   Radio,
   Snowflake,
   Sparkles,
@@ -83,6 +84,7 @@ export function PublicTournamentClient({
 
   const effectiveMode = previewEdit?.forcedMode ?? data.settings.mode;
   const isLive = effectiveMode === "LIVE";
+  const isLockIn = effectiveMode === "LOCK_IN";
   const texts: PublicTextsMap = {
     ...DEFAULT_PUBLIC_TEXTS,
     ...(data.settings.custom_texts ?? {}),
@@ -93,7 +95,7 @@ export function PublicTournamentClient({
     (m) => m.status === "FINISHED"
   ).length;
   const totalPlayers = data.teams.reduce(
-    (acc, team) => acc + team.players.length,
+    (acc, team) => acc + (team.player_count ?? team.players.length),
     0
   );
 
@@ -137,6 +139,17 @@ export function PublicTournamentClient({
                       editable={isPreview}
                       onChange={(v) =>
                         previewEdit?.onChangeText("status_live_badge", v)
+                      }
+                    />
+                  </span>
+                ) : isLockIn ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/60 bg-sky-500/20 px-3 py-1 text-xs font-bold tracking-wider text-sky-200 uppercase">
+                    <Lock className="h-3.5 w-3.5 text-sky-300" />
+                    <EditableText
+                      value={texts.status_lockin_badge}
+                      editable={isPreview}
+                      onChange={(v) =>
+                        previewEdit?.onChangeText("status_lockin_badge", v)
                       }
                     />
                   </span>
@@ -298,14 +311,18 @@ export function PublicTournamentClient({
                     />
                   </h2>
                   <p className="mt-1 text-sm text-slate-400">
-                    <EditableText
-                      value={texts.teams_description}
-                      editable={isPreview}
-                      multiline
-                      onChange={(v) =>
-                        previewEdit?.onChangeText("teams_description", v)
-                      }
-                    />
+                    {isLockIn && !isPreview ? (
+                      "Soupisky jsou během Lock-in fáze skryté — zobrazeny jsou pouze přihlášené týmy a počet jejich hráčů."
+                    ) : (
+                      <EditableText
+                        value={texts.teams_description}
+                        editable={isPreview}
+                        multiline
+                        onChange={(v) =>
+                          previewEdit?.onChangeText("teams_description", v)
+                        }
+                      />
+                    )}
                   </p>
                 </div>
               </div>
@@ -340,12 +357,15 @@ export function PublicTournamentClient({
                       key={team.id}
                       team={team}
                       settings={data.settings}
+                      lockIn={isLockIn}
                       ctaLabel={texts.team_card_cta}
                       editable={isPreview}
                       onChangeCta={(v) =>
                         previewEdit?.onChangeText("team_card_cta", v)
                       }
-                      onClick={() => setSelectedTeamId(team.id)}
+                      onClick={() => {
+                        if (!isLockIn) setSelectedTeamId(team.id);
+                      }}
                     />
                   ))}
                 </div>
@@ -377,11 +397,13 @@ export function PublicTournamentClient({
         </footer>
       </main>
 
-      <TeamDetailModal
-        team={selectedTeam}
-        settings={data.settings}
-        onClose={() => setSelectedTeamId(null)}
-      />
+      {!isLockIn && (
+        <TeamDetailModal
+          team={selectedTeam}
+          settings={data.settings}
+          onClose={() => setSelectedTeamId(null)}
+        />
+      )}
     </div>
   );
 }
@@ -389,6 +411,7 @@ export function PublicTournamentClient({
 function TeamCard({
   team,
   settings,
+  lockIn,
   ctaLabel,
   editable,
   onChangeCta,
@@ -396,11 +419,63 @@ function TeamCard({
 }: {
   team: Team;
   settings: TournamentSettings;
+  lockIn: boolean;
   ctaLabel: string;
   editable: boolean;
   onChangeCta: (val: string) => void;
   onClick: () => void;
 }) {
+  const playerCount = team.player_count ?? team.players.length;
+  const playerCountLabel =
+    playerCount === 1
+      ? "hráč"
+      : playerCount >= 2 && playerCount <= 4
+      ? "hráči"
+      : "hráčů";
+
+  if (lockIn) {
+    return (
+      <div className="hextech-card relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 text-left">
+        <div
+          className="absolute inset-x-0 top-0 h-1 opacity-85"
+          style={{ backgroundColor: team.color }}
+        />
+
+        <div>
+          <div className="flex items-start justify-between gap-3">
+            <TeamAvatar team={team} size="md" />
+            <span
+              className="rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-widest uppercase"
+              style={{
+                borderColor: `${team.color}65`,
+                backgroundColor: `${team.color}18`,
+                color: "#E2E8F0",
+              }}
+            >
+              {team.tag}
+            </span>
+          </div>
+
+          <h3 className="font-display mt-4 truncate text-lg font-bold text-[#F0E6D2]">
+            {team.name}
+          </h3>
+
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200/90">
+            <Lock className="h-3 w-3 text-sky-300" />
+            <span>Soupiska skryta</span>
+          </div>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between border-t border-slate-800/80 pt-3 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
+            <Users className="h-3.5 w-3.5 text-sky-400" />
+            {playerCount} {playerCountLabel}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   const elo = getTeamEloStatus(team, settings);
 
   return (
