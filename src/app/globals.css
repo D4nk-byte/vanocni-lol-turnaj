@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  --font-inter: "Inter";
+  --font-cinzel: "Cinzel";
   --hextech-bg: #091428;
   --hextech-surface: #0e1e36;
   --hextech-gold: #c89b3c;
