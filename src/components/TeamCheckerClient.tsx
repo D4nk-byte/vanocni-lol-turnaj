@@ -616,7 +616,11 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {PLAYER_RANKS.map((r) => {
               const pts = rankPoints[r.value] ?? DEFAULT_RANK_POINTS[r.value];
-              const isBanned = pts >= 900;
+              const isBanned =
+                r.value === "GRANDMASTER" ||
+                r.value === "CHALLENGER" ||
+                pts >= 900;
+              const isMaster = r.value === "MASTER";
               return (
                 <div
                   key={r.value}
@@ -635,7 +639,8 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
                     </span>
                   ) : (
                     <span className="shrink-0 whitespace-nowrap rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1 text-xs font-extrabold tabular-nums text-[#F0E6D2]">
-                      {formatPoints(pts)} b.
+                      {formatPoints(pts)}
+                      {isMaster ? "+" : ""} b.
                     </span>
                   )}
                 </div>
