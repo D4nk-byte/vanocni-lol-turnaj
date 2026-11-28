@@ -175,6 +175,109 @@ export function RichContent({ content, settings }: RichContentProps) {
       continue;
     }
 
+    // Markdown pipe table (| Col 1 | Col 2 |)
+    if (
+      trimmed.startsWith("|") &&
+      i + 1 < lines.length &&
+      /^\|[\s:|-]+\|?$/.test(lines[i + 1].trim()) &&
+      lines[i + 1].includes("-")
+    ) {
+      const parseRow = (line: string): string[] => {
+        const cleaned = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+        return cleaned.split("|").map((cell) => cell.trim());
+      };
+
+      const headers = parseRow(trimmed);
+      const alignments = parseRow(lines[i + 1]).map((sep) => {
+        const s = sep.trim();
+        if (s.startsWith(":") && s.endsWith(":")) return "center";
+        if (s.endsWith(":")) return "right";
+        return "left";
+      });
+
+      i += 2;
+      const bodyRows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        bodyRows.push(parseRow(lines[i]));
+        i++;
+      }
+
+      blocks.push(
+        <div
+          key={`tbl-${i}`}
+          className="my-5 overflow-hidden rounded-2xl border border-[#C89B3C]/35 bg-gradient-to-b from-slate-900/90 to-slate-950/95 shadow-xl"
+        >
+          <div className="h-0.5 w-full bg-gradient-to-r from-sky-400 via-[#C89B3C] to-rose-500" />
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#C89B3C]/25 bg-slate-900/90 text-xs font-bold tracking-wider text-[#F0E6D2] uppercase">
+                  {headers.map((h, hIdx) => (
+                    <th
+                      key={hIdx}
+                      className={`px-4 py-3 ${
+                        alignments[hIdx] === "right"
+                          ? "text-right"
+                          : alignments[hIdx] === "center"
+                          ? "text-center"
+                          : "text-left"
+                      }`}
+                    >
+                      {renderInline(h)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80">
+                {bodyRows.map((row, rIdx) => {
+                  const isBannedRow = row.some(
+                    (c) => c.trim().toLowerCase() === "zákaz účasti"
+                  );
+                  return (
+                    <tr
+                      key={rIdx}
+                      className={`transition ${
+                        isBannedRow
+                          ? "bg-rose-950/25 hover:bg-rose-950/40"
+                          : "hover:bg-slate-800/45"
+                      }`}
+                    >
+                      {headers.map((_, cIdx) => {
+                        const cell = row[cIdx] ?? "";
+                        const isBanCell =
+                          cell.trim().toLowerCase() === "zákaz účasti";
+                        return (
+                          <td
+                            key={cIdx}
+                            className={`px-4 py-2.5 text-slate-200 ${
+                              alignments[cIdx] === "right"
+                                ? "text-right tabular-nums"
+                                : alignments[cIdx] === "center"
+                                ? "text-center"
+                                : "text-left"
+                            }`}
+                          >
+                            {isBanCell ? (
+                              <span className="inline-flex items-center rounded-lg border border-rose-500/50 bg-rose-500/15 px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-rose-300 uppercase">
+                                Zákaz účasti
+                              </span>
+                            ) : (
+                              renderInline(cell)
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+      continue;
+    }
+
     // Headings
     if (trimmed.startsWith("### ")) {
       blocks.push(
@@ -284,6 +387,7 @@ export function RichContent({ content, settings }: RichContentProps) {
       lines[i].trim() !== "" &&
       !lines[i].trim().startsWith("#") &&
       !lines[i].trim().startsWith("> ") &&
+      !lines[i].trim().startsWith("|") &&
       !/^\[bodovani\]$/i.test(lines[i].trim()) &&
       !/^[-*•]\s+/.test(lines[i].trim()) &&
       !/^\d+\.\s+/.test(lines[i].trim()) &&

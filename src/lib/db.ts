@@ -150,6 +150,11 @@ function initSchema(db: DatabaseSync) {
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      id TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
   `);
 
   // Safe schema migrations for Elo settings & individual player points
@@ -242,24 +247,147 @@ Vítejte na oficiálním portálu našeho **Vánočního turnaje v League of Leg
   {
     slug: "pravidla",
     title: "Pravidla turnaje",
-    subtitle: "Závazná pravidla pro soupisky, fair-play, pauzy a průběh zápasů",
-    content: `## 1. Soupisky a Elo limity
-- Každý tým tvoří **5 základních hráčů** a volitelně náhradníci (SUB).
-- Všichni hráči musí hrát na svém hlavním účtu uvedeném na soupisce.
-- Tým musí dodržovat stanovené **Elo limity** (při překročení offrole hranice platí pravidlo offrole).
+    subtitle: "Závazná pravidla pro bodové hodnocení, High Elo limity, draft, pauzy a fair-play",
+    content: `> Zdravím příznivce LoL gaming turnaje. Dovolte mi připomenout pravidla z minulého roku, která budou s několika úpravami platná i letos, aby nedošlo k nesrovnalostem.
 
-## 2. Průběh zápasu a pauzy
-1. Lobby zakládá tým uvedený v pavouku na horní pozici (modrá strana v 1. hře).
-2. Každý tým má nárok na technickou pauzu maximálně **10 minut** za hru.
-3. Po ukončení zápasu pošle vítězný kapitán screenshot výsledkové obrazovky organizátorovi.
+# HIGH ELO RULE
 
-## 3. Fair-play a chování
-- Jakákoliv toxicita, urážky, smurfing nebo úmyslné zdržování mohou vést ke kontumaci nebo diskvalifikaci.
-- Finální slovo při řešení sporů má vždy správce turnaje.
+Jelikož se jedná o čistě **AMATÉRSKÝ a PŘÁTELSKÝ turnaj**, jehož cílem je zajistit všem týmům co nejvyrovnanější šance na vítězství, nepřeji si, aby se turnaje zúčastnil kdokoliv, kdo na libovolném účtu v SoloQ nebo FlexQ kdykoliv dosáhl ranku [rank:Master] **500+ LP**, [rank:Grandmaster] nebo [rank:Challenger], včetně poloprofesionálních a profesionálních hráčů.
 
-> Pravidla se mohou před startem turnaje upřesnit – sledujte datum poslední aktualizace výše.`,
+## 1. Bodové ohodnocení hráčů
+
+Každému hráči bude přidělena bodová hodnota na základě jeho **aktuálního ranku (60 %)** a **nejvyššího dosaženého ranku za poslední 2 roky (40 %)**.
+
+| Rank | Body |
+|---|---:|
+| [rank:Iron] | **0 b.** |
+| [rank:Bronze] | **1 b.** |
+| [rank:Silver] | **2 b.** |
+| [rank:Gold] | **3 b.** |
+| [rank:Platinum] | **4 b.** |
+| [rank:Emerald] | **5,5 b.** |
+| [rank:Diamond] **IV–III** | **7,5 b.** |
+| [rank:Diamond] **II–I** | **8,5 b.** |
+| [rank:Master] **0–99 LP** | **9,5 b.** |
+| [rank:Master] **100–299 LP** | **10,5 b.** |
+| [rank:Master] **300–499 LP** | **12 b.** |
+| [rank:Master] **500+ LP** | Zákaz účasti |
+| [rank:Grandmaster] | Zákaz účasti |
+| [rank:Challenger] | Zákaz účasti |
+
+Pro účely bodového hodnocení jsou **SoloQ a FlexQ považovány za rovnocenné**. Při stanovení aktuálního i historického ranku se vždy započítává nejvyšší relevantní rank ze všech účtů daného hráče.
+
+> **Výsledné body hráče = (aktuální body × 0,6) + (historické body × 0,4)**
+
+### Hodnocení neaktivních hráčů
+- Pokud je hráč aktuálně [rank:Unranked] v SoloQ i FlexQ, ale v posledních 2 letech hrál rankedy, jeho aktuální bodová hodnota odpovídá nejvyššímu dosaženému ranku za poslední 2 roky **minus 2 body**.
+- Pokud hráč v posledních 2 letech neodehrál žádný ranked zápas, bude se počítat jeho nejvyšší dosažený rank za celou historii hraní (*all-time peak*). Jeho aktuální bodová hodnota bude odpovídat **50 % hodnoty tohoto maxima**, přičemž odpočet musí činit **minimálně 2 body**.
+- Žádná bodová hodnota nesmí být záporná.
+
+## 2. Bodové ohodnocení týmů
+
+Celková bodová síla týmu je součtem výsledných bodových hodnot všech pěti hráčů.
+
+- **Ideální bodová síla týmu:** **25–26 bodů**
+- **Maximální povolená bodová síla týmu:** **28 bodů**
+- **Doporučený maximální počet [rank:Master] hráčů v jednom týmu:** **2**
+
+Překročí-li tým stanovený bodový limit, bude muset upravit svou sestavu.
+
+> Splnění bodového limitu automaticky neznamená schválení sestavy pořadatelem.
+
+## 3. Omezení HIGH ELO hráčů
+
+Hráči, kteří za poslední 2 roky dosáhli ranku [rank:Master] na libovolném účtu v SoloQ nebo FlexQ, nebudou moci hrát svou **MAIN ROLI** ([role:TOP] [role:JUNGLE] [role:MID] [role:ADC] [role:SUPPORT]) ani své **TOP 3 CHAMPIONY** podle mastery pointů.
+
+- Na hráče, kteří dosáhli [rank:Master] před více než 2 lety, se tato omezení nevztahují.
+- Hráči s rankem [rank:Diamond] a nižším nemají žádná individuální omezení, pokud v posledních 2 letech nedosáhli [rank:Master].
+- U dlouhodobě neaktivních hráčů a dalších nestandardních případů si pořadatel vyhrazuje právo rozhodnout individuálně.
+
+## 4. Individuální výjimky
+
+Jelikož smyslem těchto omezení není trestat kvalitní hráče, ale vybalancovat jednotlivé týmy, může pořadatel v závislosti na celkové bodové síle týmu udělit následující výjimky:
+
+- **Povolení MAIN ROLE:** **+0,75 bodu** k výslednému hodnocení hráče.
+- **Povolení TOP 3 CHAMPIONŮ:** **+0,25 bodu** k výslednému hodnocení hráče.
+- **Úplné zrušení obou omezení:** **+1 bod** k výslednému hodnocení hráče.
+
+Výjimky budou udělovány zejména týmům, jejichž bodová síla se nachází výrazně pod průměrem všech přihlášených týmů.
+
+> Na udělení výjimky nevzniká automatický nárok. Veškeré výjimky musí být schváleny pořadatelem před zahájením turnaje a započítávají se do maximálního bodového limitu **28 bodů**.
+
+---
+
+# SILNĚJŠÍ PES ŠUKÁ
+
+Pořadatel si vyhrazuje právo upravit pravidla podle potřeby a provést všechny další úpravy považované za nezbytné pro úspěšné uspořádání turnaje.
+
+Pořadatel si rovněž vyhrazuje právo individuálně upravit bodové hodnocení hráče, pokud existují důvodné a doložitelné skutečnosti nasvědčující tomu, že jeho evidovaný rank neodpovídá jeho skutečné herní výkonnosti.
+
+Hráči jsou odpovědní za pravidelnou kontrolu pravidel, a to zejména před samotnou událostí, aby se ujistili, že je plně dodržují.
+
+> Hráči musí chápat, že uvedená pravidla slouží jako vodítko pro zajištění férové a soutěžní hry.
+
+---
+
+# HRA
+
+- Kapitán týmu na **levé straně** je povinen vytvořit herní místnost.
+- Všechny zápasy se hrají: **Custom Match, Tournament Draft, 5v5** (nestanoví-li pořadatel výjimku).
+- Role hráčů se nemohou měnit v průběhu turnaje. Tým má právo na jednoho univerzálního náhradníka [role:SUB].
+- Náhradník [role:SUB] podléhá stejným pravidlům bodového hodnocení a individuálním omezením jako ostatní hráči. Sestava s náhradníkem nesmí překročit limit **28 bodů**.
+- V champion selectu nemusí být hráči seřazeni podle toho, jakou roli hrají.
+- Místo draftování v klientu můžete využít stránky typu [draftlol.dawe.gg](https://draftlol.dawe.gg/) a následně svůj draft převést do Blind Picku. Doporučuje se prostudovat si tento typ stránek, ať se pak neztrácí čas.
+- **Není povoleno kapitulovat** v průběhu zápasu (**/ff**).
+- Kapitán výherního týmu po každém zápase pošle do **#mvp** screenshot pozápasových statistik a napíše k tomu, koho vybral(i) jako nejlepšího hráče v daném zápase (**MVP**).
+
+---
+
+# CHYBY PŘI DRAFTU
+
+Pokud dojde k omylu při výběru nebo zákazu šampiona, tým musí okamžitě informovat soupeře. Restart je doporučený, aby byla zachována sportovní atmosféra, ale není povinný, pokud to časové omezení neumožňuje. Dávejte pozor při výběru šampionů během draftu.
+
+Pokud dojde k problémům v draftu, které by měly za důsledek, že draft bude trvat **více než 10 minut**, zápas se odehraje v **Blind Picku**. Tým, který bude úmyslně zneužívat toto pravidlo, bude potrestán **20 ranami bičem a kontumační prohrou**.
+
+> Individuální omezení HIGH ELO hráčů platí bez ohledu na způsob draftování.
+
+---
+
+# PŘERUŠENÍ HRY
+
+- Každý tým má povoleno **jedno přerušení („Pause“)** na zápas v případě odpojení hráče nebo technické závady.
+- Přerušení může trvat **maximálně 5 minut**, bez ohledu na stav postiženého hráče.
+- Oba týmy musí potvrdit, že jsou **„Připraveni“**, než se přerušení ukončí.
+- Nepovolené přerušení se považuje za **„zneužití chyby“** a zápas bude pro tým, který přerušení provedl, ztracen.
+
+---
+
+# FAIRPLAY
+
+Následující jednání bude považováno za nespravedlivou hru:
+
+- Použití jakéhokoliv podvodného programu a/nebo programu na hackování mapy.
+- Úmyslné odpojení bez řádného a jasně uvedeného důvodu.
+- Záměrné umožnění soupeři vyhrát zápas.
+- Nesportovní nebo rušivé chování, jako například nevhodné a/nebo neprofesionální jednání vůči jinému hráči nebo turnajovému rozhodčímu.
+- Využití herní chyby.
+- Použití neoprávněného hráče (tzv. *„ringing“*).
+- Úmyslné zatajení alternativního účtu, aktuálního či historicky dosaženého ranku.
+- Úmyslné snižování ranku za účelem získání nižšího bodového hodnocení.
+- Poskytnutí nepravdivých informací o hlavní roli či TOP 3 championech.
+- Porušení individuálních omezení stanovených v rámci **HIGH ELO RULE**.
+- Použití neschváleného náhradníka [role:SUB] nebo neoprávněná změna sestavy.
+
+Každý hráč je povinen na vyžádání pořadatele poskytnout pravdivé informace o svých účtech a historii ranked zápasů.
+
+> Pokud bude zjištěno, že některý hráč spáchal jakékoliv z výše uvedených porušení považovaných za nespravedlivou hru, může být dle uvážení pořadatele turnaje nebo polního soudu potrestán **napomenutím, kontumací zápasu nebo diskvalifikací z turnaje**.
+
+Během turnaje může pořadatel stanovit další jednání, která budou považována za nespravedlivou hru.`,
   },
 ];
+
+const RULES_MIGRATION_ID = "rules_update_2026_v2";
+const RULES_MIGRATION_CUTOFF_ISO = "2026-11-28T12:00:00.000Z";
 
 function ensureDefaultPages(db: DatabaseSync) {
   const now = new Date().toISOString();
@@ -270,6 +398,42 @@ function ensureDefaultPages(db: DatabaseSync) {
   for (const p of DEFAULT_PAGES) {
     stmt.run(p.slug, p.title, p.subtitle, p.content, now);
   }
+  applyOneTimeRulesMigration(db);
+}
+
+function applyOneTimeRulesMigration(db: DatabaseSync, forceCheckTimestamp = false): boolean {
+  const already = db
+    .prepare("SELECT id FROM schema_migrations WHERE id = ?")
+    .get(RULES_MIGRATION_ID);
+
+  if (already && !forceCheckTimestamp) return false;
+
+  const rulesDefault = DEFAULT_PAGES.find((p) => p.slug === "pravidla");
+  if (!rulesDefault) return false;
+
+  const existing = db
+    .prepare("SELECT updated_at FROM pages WHERE slug = 'pravidla'")
+    .get() as { updated_at?: string } | undefined;
+
+  const now = new Date().toISOString();
+
+  // Only overwrite if the existing rules page predates this update (preserves any future admin edits)
+  if (!existing?.updated_at || existing.updated_at < RULES_MIGRATION_CUTOFF_ISO) {
+    db.prepare(
+      `INSERT OR REPLACE INTO pages (slug, title, subtitle, content, updated_at)
+       VALUES ('pravidla', ?, ?, ?, ?)`
+    ).run(rulesDefault.title, rulesDefault.subtitle, rulesDefault.content, now);
+
+    db.prepare(
+      `INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)`
+    ).run(RULES_MIGRATION_ID, now);
+    return true;
+  }
+
+  db.prepare(
+    `INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)`
+  ).run(RULES_MIGRATION_ID, now);
+  return false;
 }
 
 export function getDb(): DatabaseSync {
@@ -1821,6 +1985,10 @@ export async function ensureCloudHydrated(): Promise<void> {
         const snapshot = await fetchCloudSnapshot();
         if (snapshot && snapshot.settings) {
           importFullBackup(snapshot, true);
+          const migrated = applyOneTimeRulesMigration(getDb(), true);
+          if (migrated) {
+            scheduleCloudSync();
+          }
         }
       } finally {
         globalForDb.__cloudHydrated = true;
