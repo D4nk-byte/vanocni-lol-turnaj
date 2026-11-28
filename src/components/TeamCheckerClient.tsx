@@ -20,6 +20,7 @@ import {
   ROLE_LABELS,
 } from "@/lib/constants";
 import { RoleIcon } from "./RoleIcon";
+import { RankBadge } from "./RankBadge";
 
 interface CheckerSlot {
   role: PlayerRole;
@@ -579,6 +580,67 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
                 </span>
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* Live Rank Points Reference Card */}
+      <section className="hextech-card overflow-hidden rounded-3xl border border-[#C89B3C]/35">
+        <div className="h-0.5 w-full bg-gradient-to-r from-sky-400 via-[#C89B3C] to-rose-500" />
+        <div className="p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+            <div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-widest text-sky-300/80 uppercase">
+                <Sparkles className="h-3.5 w-3.5 text-[#C89B3C]" />
+                <span>Aktuální nastavení turnaje</span>
+              </div>
+              <h2 className="font-display hextech-gold-text mt-0.5 text-lg font-extrabold tracking-wide sm:text-xl">
+                Bodové ohodnocení ranků
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+              <span className="rounded-lg border border-slate-700/80 bg-slate-900/80 px-2.5 py-1 text-slate-300">
+                Aktuální: <strong className="text-sky-200">{Math.round(currentWeight)} %</strong>
+              </span>
+              <span className="rounded-lg border border-slate-700/80 bg-slate-900/80 px-2.5 py-1 text-slate-300">
+                Peak ({Math.round(peakYears)} r.):{" "}
+                <strong className="text-sky-200">{Math.round(100 - currentWeight)} %</strong>
+              </span>
+              <span className="rounded-lg border border-slate-700/80 bg-slate-900/80 px-2.5 py-1 text-slate-300">
+                FlexQ: <strong className="text-sky-200">{Math.round(flexWeight)} %</strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {PLAYER_RANKS.map((r) => {
+              const pts = rankPoints[r.value] ?? DEFAULT_RANK_POINTS[r.value];
+              const isBanned = pts >= 900;
+              return (
+                <div
+                  key={r.value}
+                  className="relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-900/70 px-3.5 py-2.5 transition hover:border-[#C89B3C]/45"
+                >
+                  <div
+                    className="absolute inset-y-0 left-0 w-1"
+                    style={{ backgroundColor: r.dotColor }}
+                  />
+                  <div className="pl-1">
+                    <RankBadge rank={r.value} compact />
+                  </div>
+                  {isBanned ? (
+                    <span className="shrink-0 whitespace-nowrap rounded-lg border border-rose-500/50 bg-rose-500/15 px-2.5 py-1 text-[11px] font-extrabold tracking-wide text-rose-300 uppercase">
+                      Zákaz
+                    </span>
+                  ) : (
+                    <span className="shrink-0 whitespace-nowrap rounded-lg border border-slate-700/80 bg-slate-950/90 px-2.5 py-1 text-xs font-extrabold tabular-nums text-[#F0E6D2]">
+                      {formatPoints(pts)} b.
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
