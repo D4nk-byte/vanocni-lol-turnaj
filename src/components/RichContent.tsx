@@ -87,7 +87,7 @@ export function RichContent({ content, settings }: RichContentProps) {
                       Offrole hranice
                     </div>
                     <div className="text-[11px] text-amber-100/70">
-                      Od tohoto počtu bodů tým hraje offrole
+                      Nad tento počet bodů tým hraje offrole
                     </div>
                   </div>
                 </div>

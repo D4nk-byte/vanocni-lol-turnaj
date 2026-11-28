@@ -241,7 +241,7 @@ export function getTeamEloStatus(
   const status: "OK" | "OFFROLE" | "OVER_CAP" =
     totalPoints > maxLimit
       ? "OVER_CAP"
-      : totalPoints > 0 && totalPoints >= offroleLimit
+      : totalPoints > offroleLimit
       ? "OFFROLE"
       : "OK";
 
