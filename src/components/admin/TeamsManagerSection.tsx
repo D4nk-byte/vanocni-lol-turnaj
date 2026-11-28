@@ -6,8 +6,10 @@ import {
   ChevronUp,
   Edit3,
   ExternalLink,
+  Loader2,
   Plus,
   Save,
+  Sparkles,
   Trash2,
   Upload,
   UserPlus,
@@ -51,6 +53,8 @@ export function TeamsManagerSection({
   const [creatingTeam, setCreatingTeam] = useState(false);
   const [uploadingTeamIcon, setUploadingTeamIcon] = useState(false);
   const [uploadingEditIcon, setUploadingEditIcon] = useState(false);
+  const [lookingUpNew, setLookingUpNew] = useState(false);
+  const [lookingUpPlayerId, setLookingUpPlayerId] = useState<number | null>(null);
 
   async function uploadTeamIcon(
     file: File,
@@ -297,6 +301,72 @@ export function TeamsManagerSection({
     }
     await onReload();
     showToast("Aktuální / Peak rank hráče byl uložen.");
+  }
+
+  async function handleLookupNewPlayer() {
+    if (!newPlayer.riot_id.trim()) {
+      showToast("Nejdřív zadejte Riot ID hráče (např. Hráč#EUNE).", "error");
+      return;
+    }
+    setLookingUpNew(true);
+    try {
+      const res = await fetch("/api/players/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ riot_id: newPlayer.riot_id }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Nepodařilo se načíst profil z OP.GG.", "error");
+        return;
+      }
+      setNewPlayer((prev) => ({
+        ...prev,
+        rank: json.rank as PlayerRank,
+        peak_rank: (json.peak_rank as PlayerRank | null) ?? "",
+        profile_url: json.profile_url || prev.profile_url,
+      }));
+      showToast(`OP.GG načteno (${json.details}) – hodnoty můžete ještě upravit.`);
+    } catch {
+      showToast("Chyba při komunikaci s OP.GG.", "error");
+    } finally {
+      setLookingUpNew(false);
+    }
+  }
+
+  async function handleLookupExistingPlayer(player: Player) {
+    setLookingUpPlayerId(player.id);
+    try {
+      const res = await fetch("/api/players/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ riot_id: player.riot_id }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Profil na OP.GG nebyl nalezen.", "error");
+        return;
+      }
+      const patchRes = await fetch(`/api/players/${player.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rank: json.rank,
+          peak_rank: json.peak_rank ?? null,
+          profile_url: json.profile_url,
+        }),
+      });
+      if (!patchRes.ok) {
+        showToast("Data z OP.GG se nepodařilo uložit.", "error");
+        return;
+      }
+      await onReload();
+      showToast(`${player.riot_id}: aktualizováno z OP.GG (${json.details}).`);
+    } catch {
+      showToast("Chyba při načítání OP.GG.", "error");
+    } finally {
+      setLookingUpPlayerId(null);
+    }
   }
 
   return (
@@ -763,6 +833,20 @@ export function TeamsManagerSection({
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
+                                  disabled={lookingUpPlayerId === player.id}
+                                  onClick={() => handleLookupExistingPlayer(player)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/20 disabled:opacity-50"
+                                  title="Automaticky najít OP.GG, aktuální rank a peak rank podle nicku"
+                                >
+                                  {lookingUpPlayerId === player.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="h-3.5 w-3.5 text-[#C89B3C]" />
+                                  )}
+                                  <span className="hidden sm:inline">OP.GG</span>
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => startEditPlayer(player)}
                                   className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:border-amber-400/50 hover:text-white"
                                   title="Upravit hráče"
@@ -787,72 +871,98 @@ export function TeamsManagerSection({
                     {/* Add Player Form */}
                     <form
                       onSubmit={(e) => handleAddPlayer(e, team.id)}
-                      className="grid grid-cols-1 gap-2.5 rounded-xl border border-dashed border-slate-700/90 bg-slate-900/40 p-3.5 md:grid-cols-12"
+                      className="space-y-2.5 rounded-xl border border-dashed border-slate-700/90 bg-slate-900/40 p-3.5"
                     >
-                      <input
-                        type="text"
-                        value={newPlayer.riot_id}
-                        onChange={(e) =>
-                          setNewPlayer({ ...newPlayer, riot_id: e.target.value })
-                        }
-                        placeholder="Riot ID (např. Hráč#EUNE)"
-                        required
-                        className="rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C] md:col-span-3"
-                      />
+                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
+                        <div className="flex gap-1.5 md:col-span-4">
+                          <input
+                            type="text"
+                            value={newPlayer.riot_id}
+                            onChange={(e) =>
+                              setNewPlayer({ ...newPlayer, riot_id: e.target.value })
+                            }
+                            placeholder="Riot ID (např. Hráč#EUNE)"
+                            required
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C]"
+                          />
+                          <button
+                            type="button"
+                            disabled={lookingUpNew || !newPlayer.riot_id.trim()}
+                            onClick={handleLookupNewPlayer}
+                            title="Najít OP.GG a automaticky doplnit aktuální + peak rank"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#C89B3C]/55 bg-[#C89B3C]/15 px-2.5 py-2 text-xs font-bold text-amber-200 transition hover:bg-[#C89B3C]/25 disabled:opacity-50"
+                          >
+                            {lookingUpNew ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="h-3.5 w-3.5" />
+                            )}
+                            <span>OP.GG</span>
+                          </button>
+                        </div>
 
-                      <select
-                        value={newPlayer.role}
-                        onChange={(e) =>
-                          setNewPlayer({
-                            ...newPlayer,
-                            role: e.target.value as PlayerRole,
-                          })
-                        }
-                        className="rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C] md:col-span-2"
-                      >
-                        {PLAYER_ROLES.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
+                        <select
+                          value={newPlayer.role}
+                          onChange={(e) =>
+                            setNewPlayer({
+                              ...newPlayer,
+                              role: e.target.value as PlayerRole,
+                            })
+                          }
+                          className="rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C] md:col-span-2"
+                        >
+                          {PLAYER_ROLES.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              {r.label}
+                            </option>
+                          ))}
+                        </select>
 
-                      <select
-                        value={newPlayer.rank}
-                        onChange={(e) =>
-                          setNewPlayer({
-                            ...newPlayer,
-                            rank: e.target.value as PlayerRank,
-                          })
-                        }
-                        title="Aktuální rank"
-                        className="rounded-lg border border-sky-500/40 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-sky-400 md:col-span-2"
-                      >
-                        {PLAYER_RANKS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            Akt: {r.label}
-                          </option>
-                        ))}
-                      </select>
+                        <select
+                          value={newPlayer.rank}
+                          onChange={(e) =>
+                            setNewPlayer({
+                              ...newPlayer,
+                              rank: e.target.value as PlayerRank,
+                            })
+                          }
+                          title="Aktuální rank"
+                          className="rounded-lg border border-sky-500/40 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-sky-400 md:col-span-2"
+                        >
+                          {PLAYER_RANKS.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              Akt: {r.label}
+                            </option>
+                          ))}
+                        </select>
 
-                      <select
-                        value={newPlayer.peak_rank}
-                        onChange={(e) =>
-                          setNewPlayer({
-                            ...newPlayer,
-                            peak_rank: e.target.value as PlayerRank | "",
-                          })
-                        }
-                        title="Peak rank (volitelné)"
-                        className="rounded-lg border border-purple-500/40 bg-slate-950/90 px-3 py-2 text-xs text-purple-200 outline-none focus:border-purple-400 md:col-span-2"
-                      >
-                        <option value="">Peak: stejný</option>
-                        {PLAYER_RANKS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            Peak: {r.label}
-                          </option>
-                        ))}
-                      </select>
+                        <select
+                          value={newPlayer.peak_rank}
+                          onChange={(e) =>
+                            setNewPlayer({
+                              ...newPlayer,
+                              peak_rank: e.target.value as PlayerRank | "",
+                            })
+                          }
+                          title="Peak rank (volitelné)"
+                          className="rounded-lg border border-purple-500/40 bg-slate-950/90 px-3 py-2 text-xs text-purple-200 outline-none focus:border-purple-400 md:col-span-2"
+                        >
+                          <option value="">Peak: stejný</option>
+                          {PLAYER_RANKS.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              Peak: {r.label}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="submit"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500/20 px-3 py-2 text-xs font-bold text-sky-200 ring-1 ring-sky-400/50 transition hover:bg-sky-500/30 md:col-span-2"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Přidat
+                        </button>
+                      </div>
 
                       <input
                         type="url"
@@ -863,17 +973,9 @@ export function TeamsManagerSection({
                             profile_url: e.target.value,
                           })
                         }
-                        placeholder="OP.GG / U.GG odkaz"
-                        className="rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C] md:col-span-2"
+                        placeholder="OP.GG / U.GG odkaz (doplní se automaticky tlačítkem OP.GG, nebo zadejte ručně)"
+                        className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-1.5 text-xs text-white outline-none focus:border-[#C89B3C]"
                       />
-
-                      <button
-                        type="submit"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500/20 px-3 py-2 text-xs font-bold text-sky-200 ring-1 ring-sky-400/50 transition hover:bg-sky-500/30 md:col-span-1"
-                        title="Přidat hráče"
-                      >
-                        <UserPlus className="h-3.5 w-3.5" />
-                      </button>
                     </form>
 
                     {/* Live Elo strength preview right inside team */}
