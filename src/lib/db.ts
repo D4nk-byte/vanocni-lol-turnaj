@@ -291,7 +291,7 @@ const DEFAULT_PAGES: Omit<CustomPage, "updated_at">[] = [
 
 ## Přihlášky a dotazy
 
-> Veškeré otázky k turnaji, přihlášky týmů i případné nejasnosti pište přímo do DM **Magičovi** na Discordu: **ustinadlabem**.`,
+> Veškeré otázky k turnaji, přihlášky týmů i případné nejasnosti pište přímo do DM **Magičovi** na Discordu: [ustinadlabem](https://discord.com/users/419952713540042753/).`,
   },
   {
     slug: "pravidla",
@@ -437,8 +437,8 @@ Během turnaje může pořadatel stanovit další jednání, která budou považ
 
 const RULES_MIGRATION_ID = "rules_update_2026_v2";
 const RULES_MIGRATION_CUTOFF_ISO = "2026-11-28T12:00:00.000Z";
-const INFO_MIGRATION_ID = "info_update_2026_v2";
-const INFO_MIGRATION_CUTOFF_ISO = "2026-11-28T17:15:00.000Z";
+const INFO_MIGRATION_ID = "info_update_2026_v3";
+const INFO_MIGRATION_CUTOFF_ISO = "2026-11-28T17:48:00.000Z";
 
 function ensureDefaultPages(db: DatabaseSync) {
   const now = new Date().toISOString();
