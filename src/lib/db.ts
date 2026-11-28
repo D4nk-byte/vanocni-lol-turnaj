@@ -262,6 +262,7 @@ const DEFAULT_PAGES: Omit<CustomPage, "updated_at">[] = [
 | **Čas hraní** | **cca 13:00 – 20:00** *(maximálně)* |
 | **Počet zápasů** | **Maximálně 7 zápasů** na tým |
 | **Počet týmů** | **Minimálně 4 týmy**, maximálně **8 týmů** |
+| **Bodový limit týmu** | Max. **[limit] bodů** *(offrole nad **[offrole] bodů**)* |
 | **Startovné** | *Bude upřesněno* *(zvažuje se navýšení oproti minulým ročníkům)* |
 | **Afterparty** | Jako vždy po turnaji **U Supa** |
 
@@ -305,17 +306,17 @@ Jelikož se jedná o čistě **AMATÉRSKÝ a PŘÁTELSKÝ turnaj**, jehož cíle
 
 ## 1. Bodové ohodnocení hráčů
 
-Každému hráči bude přidělena bodová hodnota na základě jeho **aktuálního ranku (60 %)** a **nejvyššího dosaženého ranku za poslední 2 roky (40 %)**.
+Každému hráči bude přidělena bodová hodnota na základě jeho **aktuálního ranku ([vaha_aktualni] %)** a **nejvyššího dosaženého ranku za poslední [peak_roky] roky ([vaha_peak] %)**.
 
 | Rank | Body |
 |---|---:|
-| [rank:Iron] | **0 b.** |
-| [rank:Bronze] | **1 b.** |
-| [rank:Silver] | **2 b.** |
-| [rank:Gold] | **3 b.** |
-| [rank:Platinum] | **4 b.** |
-| [rank:Emerald] | **5,5 b.** |
-| [rank:Diamond] **IV–III** | **7,5 b.** |
+| [rank:Iron] | **[body:Iron] b.** |
+| [rank:Bronze] | **[body:Bronze] b.** |
+| [rank:Silver] | **[body:Silver] b.** |
+| [rank:Gold] | **[body:Gold] b.** |
+| [rank:Platinum] | **[body:Platinum] b.** |
+| [rank:Emerald] | **[body:Emerald] b.** |
+| [rank:Diamond] **IV–III** | **[body:Diamond] b.** |
 | [rank:Diamond] **II–I** | **8,5 b.** |
 | [rank:Master] **0–99 LP** | **9,5 b.** |
 | [rank:Master] **100–299 LP** | **10,5 b.** |
@@ -324,21 +325,21 @@ Každému hráči bude přidělena bodová hodnota na základě jeho **aktuáln�
 | [rank:Grandmaster] | Zákaz účasti |
 | [rank:Challenger] | Zákaz účasti |
 
-Pro účely bodového hodnocení jsou **SoloQ a FlexQ považovány za rovnocenné**. Při stanovení aktuálního i historického ranku se vždy započítává nejvyšší relevantní rank ze všech účtů daného hráče.
+Pro účely bodového hodnocení má FlexQ váhu **[vaha_flex] %** vůči SoloQ. Při stanovení aktuálního i historického ranku se vždy započítává nejvyšší relevantní rank ze všech účtů daného hráče.
 
-> **Výsledné body hráče = (aktuální body × 0,6) + (historické body × 0,4)**
+> **Výsledné body hráče = (aktuální body × [vaha_aktualni] %) + (historické body × [vaha_peak] %)**
 
 ### Hodnocení neaktivních hráčů
-- Pokud je hráč aktuálně [rank:Unranked] v SoloQ i FlexQ, ale v posledních 2 letech hrál rankedy, jeho aktuální bodová hodnota odpovídá nejvyššímu dosaženému ranku za poslední 2 roky **minus 2 body**.
-- Pokud hráč v posledních 2 letech neodehrál žádný ranked zápas, bude se počítat jeho nejvyšší dosažený rank za celou historii hraní (*all-time peak*). Jeho aktuální bodová hodnota bude odpovídat **50 % hodnoty tohoto maxima**, přičemž odpočet musí činit **minimálně 2 body**.
+- Pokud je hráč aktuálně [rank:Unranked] v SoloQ i FlexQ, ale v posledních [peak_roky] letech hrál rankedy, jeho aktuální bodová hodnota odpovídá nejvyššímu dosaženému ranku za poslední [peak_roky] roky **minus 2 body**.
+- Pokud hráč v posledních [peak_roky] letech neodehrál žádný ranked zápas, bude se počítat jeho nejvyšší dosažený rank za celou historii hraní (*all-time peak*). Jeho aktuální bodová hodnota bude odpovídat **50 % hodnoty tohoto maxima**, přičemž odpočet musí činit **minimálně 2 body**.
 - Žádná bodová hodnota nesmí být záporná.
 
 ## 2. Bodové ohodnocení týmů
 
 Celková bodová síla týmu je součtem výsledných bodových hodnot všech pěti hráčů.
 
-- **Ideální bodová síla týmu:** **25–26 bodů**
-- **Maximální povolená bodová síla týmu:** **28 bodů**
+- **Offrole hranice týmu:** **[offrole] bodů**
+- **Maximální povolená bodová síla týmu:** **[limit] bodů**
 - **Doporučený maximální počet [rank:Master] hráčů v jednom týmu:** **2**
 
 Překročí-li tým stanovený bodový limit, bude muset upravit svou sestavu.
@@ -363,7 +364,7 @@ Jelikož smyslem těchto omezení není trestat kvalitní hráče, ale vybalanco
 
 Výjimky budou udělovány zejména týmům, jejichž bodová síla se nachází výrazně pod průměrem všech přihlášených týmů.
 
-> Na udělení výjimky nevzniká automatický nárok. Veškeré výjimky musí být schváleny pořadatelem před zahájením turnaje a započítávají se do maximálního bodového limitu **28 bodů**.
+> Na udělení výjimky nevzniká automatický nárok. Veškeré výjimky musí být schváleny pořadatelem před zahájením turnaje a započítávají se do maximálního bodového limitu **[limit] bodů**.
 
 ---
 
@@ -384,7 +385,7 @@ Hráči jsou odpovědní za pravidelnou kontrolu pravidel, a to zejména před s
 - Kapitán týmu na **levé straně** je povinen vytvořit herní místnost.
 - Všechny zápasy se hrají: **Custom Match, Tournament Draft, 5v5** (nestanoví-li pořadatel výjimku).
 - Role hráčů se nemohou měnit v průběhu turnaje. Tým má právo na jednoho univerzálního náhradníka [role:SUB].
-- Náhradník [role:SUB] podléhá stejným pravidlům bodového hodnocení a individuálním omezením jako ostatní hráči. Sestava s náhradníkem nesmí překročit limit **28 bodů**.
+- Náhradník [role:SUB] podléhá stejným pravidlům bodového hodnocení a individuálním omezením jako ostatní hráči. Sestava s náhradníkem nesmí překročit limit **[limit] bodů**.
 - V champion selectu nemusí být hráči seřazeni podle toho, jakou roli hrají.
 - Místo draftování v klientu můžete využít stránky typu [draftlol.dawe.gg](https://draftlol.dawe.gg/) a následně svůj draft převést do Blind Picku. Doporučuje se prostudovat si tento typ stránek, ať se pak neztrácí čas.
 - **Není povoleno kapitulovat** v průběhu zápasu (**/ff**).
@@ -435,10 +436,10 @@ Během turnaje může pořadatel stanovit další jednání, která budou považ
   },
 ];
 
-const RULES_MIGRATION_ID = "rules_update_2026_v2";
-const RULES_MIGRATION_CUTOFF_ISO = "2026-11-28T12:00:00.000Z";
-const INFO_MIGRATION_ID = "info_update_2026_v3";
-const INFO_MIGRATION_CUTOFF_ISO = "2026-11-28T17:48:00.000Z";
+const RULES_MIGRATION_ID = "rules_update_2026_v3";
+const RULES_MIGRATION_CUTOFF_ISO = "2026-11-28T18:05:00.000Z";
+const INFO_MIGRATION_ID = "info_update_2026_v4";
+const INFO_MIGRATION_CUTOFF_ISO = "2026-11-28T18:05:00.000Z";
 
 function ensureDefaultPages(db: DatabaseSync) {
   const now = new Date().toISOString();
