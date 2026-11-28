@@ -107,7 +107,7 @@ export function PublicTournamentClient({
         )}
 
         {/* Hero / Winterblessed Hextech Banner */}
-        <header className="hextech-card relative overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-10 sm:px-10 sm:py-12">
+        <header className="hextech-card animate-tab-enter relative overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-10 sm:px-10 sm:py-12">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-24 left-1/2 h-64 w-96 -translate-x-1/2 rounded-full bg-sky-400/15 blur-3xl"
@@ -221,10 +221,10 @@ export function PublicTournamentClient({
               <button
                 type="button"
                 onClick={() => setActiveTab("bracket")}
-                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition ${
+                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-200 active:scale-95 ${
                   activeTab === "bracket"
-                    ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow-lg"
-                    : "text-slate-300 hover:text-white"
+                    ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow-[0_0_18px_-4px_rgba(200,155,60,0.65)]"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
                 <Trophy className="h-4 w-4" />
@@ -238,10 +238,10 @@ export function PublicTournamentClient({
               <button
                 type="button"
                 onClick={() => setActiveTab("teams")}
-                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition ${
+                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-200 active:scale-95 ${
                   activeTab === "teams"
-                    ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow-lg"
-                    : "text-slate-300 hover:text-white"
+                    ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow-[0_0_18px_-4px_rgba(200,155,60,0.65)]"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
                 <Users className="h-4 w-4" />
@@ -274,7 +274,7 @@ export function PublicTournamentClient({
         )}
 
         {/* MAIN CONTENT */}
-        <section className="mt-8">
+        <section key={isLive ? activeTab : "pre"} className="animate-tab-enter-delay mt-8">
           {isLive && activeTab === "bracket" ? (
             <BracketView
               matches={data.matches}

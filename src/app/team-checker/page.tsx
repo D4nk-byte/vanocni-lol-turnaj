@@ -23,7 +23,7 @@ export default async function TeamCheckerPage() {
         <PublicNavBar active="team-checker" tournamentName={settings.name} />
 
         {/* Page Header */}
-        <header className="hextech-card relative mb-6 overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-8 sm:px-10">
+        <header className="hextech-card animate-tab-enter relative mb-6 overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-8 sm:px-10">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-20 right-10 h-52 w-52 rounded-full bg-sky-400/15 blur-3xl"
@@ -47,7 +47,9 @@ export default async function TeamCheckerPage() {
           </div>
         </header>
 
-        <TeamCheckerClient settings={settings} />
+        <div className="animate-tab-enter-delay">
+          <TeamCheckerClient settings={settings} />
+        </div>
 
         {/* Footer */}
         <footer className="mt-14 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-500">

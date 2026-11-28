@@ -32,7 +32,10 @@ export function CustomPageView({ page, settings }: CustomPageViewProps) {
         <PublicNavBar active={page.slug} tournamentName={settings.name} />
 
         {/* Page Header */}
-        <header className="hextech-card relative overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-9 sm:px-10">
+        <header
+          key={`hdr-${page.slug}`}
+          className="hextech-card animate-tab-enter relative overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-9 sm:px-10"
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-20 right-10 h-52 w-52 rounded-full bg-sky-400/15 blur-3xl"
@@ -66,7 +69,10 @@ export function CustomPageView({ page, settings }: CustomPageViewProps) {
         </header>
 
         {/* Editable Body Content */}
-        <article className="hextech-card mt-6 rounded-3xl border border-[#C89B3C]/30 px-6 py-7 sm:px-10 sm:py-9">
+        <article
+          key={`body-${page.slug}`}
+          className="hextech-card animate-tab-enter-delay mt-6 rounded-3xl border border-[#C89B3C]/30 px-6 py-7 sm:px-10 sm:py-9"
+        >
           {page.content.trim() ? (
             <RichContent content={page.content} settings={settings} />
           ) : (

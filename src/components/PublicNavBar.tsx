@@ -8,9 +8,9 @@ interface PublicNavBarProps {
 
 export function PublicNavBar({ active, tournamentName }: PublicNavBarProps) {
   const linkClass = (isActive: boolean) =>
-    `inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition ${
+    `inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 active:scale-95 ${
       isActive
-        ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow-md"
+        ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow-[0_0_18px_-4px_rgba(200,155,60,0.65)]"
         : "text-slate-200 hover:bg-white/10 hover:text-white"
     }`;
 
