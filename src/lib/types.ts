@@ -60,6 +60,7 @@ export interface TournamentSettings {
   bracket_format: BracketFormat;
   elo_offrole_threshold: number;
   elo_max_threshold: number;
+  elo_current_weight: number;
   rank_points: RankPointsMap;
   custom_texts: PublicTextsMap;
   updated_at: string;
@@ -71,6 +72,7 @@ export interface Player {
   riot_id: string;
   role: PlayerRole;
   rank: PlayerRank;
+  peak_rank?: PlayerRank | null;
   profile_url: string;
   custom_points: number | null;
   created_at: string;

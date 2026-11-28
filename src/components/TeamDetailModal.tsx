@@ -178,6 +178,12 @@ export function TeamDetailModal({ team, settings, onClose }: TeamDetailModalProp
 
                   <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
                     <RankBadge rank={player.rank} />
+                    {player.peak_rank && player.peak_rank !== player.rank && (
+                      <div className="inline-flex items-center gap-1 rounded-lg border border-purple-400/35 bg-purple-500/10 px-2 py-0.5 text-[11px] font-semibold text-purple-200">
+                        <span className="text-[10px] text-purple-300/80 uppercase">Peak</span>
+                        <RankBadge rank={player.peak_rank} compact />
+                      </div>
+                    )}
 
                     {player.profile_url && (
                       <a

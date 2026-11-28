@@ -30,6 +30,17 @@ export async function PATCH(
       return NextResponse.json({ error: "Neplatný rank hráče." }, { status: 400 });
     }
 
+    let parsedPeakRank: PlayerRank | null | undefined = undefined;
+    if (body?.peak_rank !== undefined) {
+      if (body.peak_rank === null || body.peak_rank === "") {
+        parsedPeakRank = null;
+      } else if (typeof body.peak_rank === "string" && VALID_RANKS.has(body.peak_rank)) {
+        parsedPeakRank = body.peak_rank as PlayerRank;
+      } else {
+        return NextResponse.json({ error: "Neplatný peak rank hráče." }, { status: 400 });
+      }
+    }
+
     let parsedCustomPoints: number | null | undefined = undefined;
     if (body?.custom_points !== undefined) {
       if (body.custom_points === null || body.custom_points === "") {
@@ -44,6 +55,7 @@ export async function PATCH(
       riot_id: typeof body?.riot_id === "string" ? body.riot_id : undefined,
       role: body?.role as PlayerRole | undefined,
       rank: body?.rank as PlayerRank | undefined,
+      peak_rank: parsedPeakRank,
       profile_url:
         body?.profile_url !== undefined
           ? sanitizeProfileUrl(body.profile_url)

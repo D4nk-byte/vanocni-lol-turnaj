@@ -95,11 +95,13 @@ export function TeamsManagerSection({
     riot_id: string;
     role: PlayerRole;
     rank: PlayerRank;
+    peak_rank: PlayerRank | "";
     profile_url: string;
   }>({
     riot_id: "",
     role: "TOP",
     rank: "GOLD",
+    peak_rank: "",
     profile_url: "",
   });
 
@@ -109,11 +111,13 @@ export function TeamsManagerSection({
     riot_id: string;
     role: PlayerRole;
     rank: PlayerRank;
+    peak_rank: PlayerRank | "";
     profile_url: string;
   }>({
     riot_id: "",
     role: "TOP",
     rank: "UNRANKED",
+    peak_rank: "",
     profile_url: "",
   });
 
@@ -209,6 +213,7 @@ export function TeamsManagerSection({
       riot_id: "",
       role: "TOP",
       rank: "GOLD",
+      peak_rank: "",
       profile_url: "",
     });
     await onReload();
@@ -221,6 +226,7 @@ export function TeamsManagerSection({
       riot_id: player.riot_id,
       role: player.role,
       rank: player.rank,
+      peak_rank: player.peak_rank ?? "",
       profile_url: player.profile_url,
     });
   }
@@ -229,7 +235,10 @@ export function TeamsManagerSection({
     const res = await fetch(`/api/players/${playerId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editPlayerForm),
+      body: JSON.stringify({
+        ...editPlayerForm,
+        peak_rank: editPlayerForm.peak_rank || null,
+      }),
     });
     if (!res.ok) {
       const err = await res.json();
@@ -270,6 +279,24 @@ export function TeamsManagerSection({
         ? "Hráči byly vráceny výchozí body podle ranku."
         : `Individuální body hráče nastaveny na ${customPoints} b.`
     );
+  }
+
+  async function handleUpdatePlayerRanks(
+    playerId: number,
+    rank: PlayerRank,
+    peakRank: PlayerRank | null
+  ) {
+    const res = await fetch(`/api/players/${playerId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rank, peak_rank: peakRank }),
+    });
+    if (!res.ok) {
+      showToast("Nepodařilo se upravit rank hráče.", "error");
+      return;
+    }
+    await onReload();
+    showToast("Aktuální / Peak rank hráče byl uložen.");
   }
 
   return (
@@ -636,11 +663,30 @@ export function TeamsManagerSection({
                                       rank: e.target.value as PlayerRank,
                                     })
                                   }
-                                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white md:col-span-2"
+                                  title="Aktuální rank"
+                                  className="rounded-lg border border-sky-500/40 bg-slate-950 px-2.5 py-1.5 text-xs text-white md:col-span-2"
                                 >
                                   {PLAYER_RANKS.map((r) => (
                                     <option key={r.value} value={r.value}>
-                                      {r.label}
+                                      Akt: {r.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={editPlayerForm.peak_rank}
+                                  onChange={(e) =>
+                                    setEditPlayerForm({
+                                      ...editPlayerForm,
+                                      peak_rank: e.target.value as PlayerRank | "",
+                                    })
+                                  }
+                                  title="Peak rank"
+                                  className="rounded-lg border border-purple-500/40 bg-slate-950 px-2.5 py-1.5 text-xs text-purple-200 md:col-span-2"
+                                >
+                                  <option value="">Peak: stejný</option>
+                                  {PLAYER_RANKS.map((r) => (
+                                    <option key={r.value} value={r.value}>
+                                      Peak: {r.label}
                                     </option>
                                   ))}
                                 </select>
@@ -653,10 +699,10 @@ export function TeamsManagerSection({
                                       profile_url: e.target.value,
                                     })
                                   }
-                                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white md:col-span-3"
-                                  placeholder="URL profilu (volitelné)"
+                                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white md:col-span-2"
+                                  placeholder="URL profilu"
                                 />
-                                <div className="flex items-center justify-end gap-1.5 md:col-span-2">
+                                <div className="flex items-center justify-end gap-1.5 md:col-span-1">
                                   <button
                                     type="button"
                                     onClick={() => handleSavePlayer(player.id)}
@@ -691,6 +737,16 @@ export function TeamsManagerSection({
                                   {player.riot_id}
                                 </span>
                                 <RankBadge rank={player.rank} compact />
+                                {player.peak_rank &&
+                                  player.peak_rank !== player.rank && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-purple-400/35 bg-purple-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-purple-200">
+                                      Peak:
+                                      <RankBadge
+                                        rank={player.peak_rank}
+                                        compact
+                                      />
+                                    </span>
+                                  )}
                                 {player.profile_url && (
                                   <a
                                     href={player.profile_url}
@@ -769,11 +825,31 @@ export function TeamsManagerSection({
                             rank: e.target.value as PlayerRank,
                           })
                         }
-                        className="rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C] md:col-span-2"
+                        title="Aktuální rank"
+                        className="rounded-lg border border-sky-500/40 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-sky-400 md:col-span-2"
                       >
                         {PLAYER_RANKS.map((r) => (
                           <option key={r.value} value={r.value}>
-                            {r.label}
+                            Akt: {r.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={newPlayer.peak_rank}
+                        onChange={(e) =>
+                          setNewPlayer({
+                            ...newPlayer,
+                            peak_rank: e.target.value as PlayerRank | "",
+                          })
+                        }
+                        title="Peak rank (volitelné)"
+                        className="rounded-lg border border-purple-500/40 bg-slate-950/90 px-3 py-2 text-xs text-purple-200 outline-none focus:border-purple-400 md:col-span-2"
+                      >
+                        <option value="">Peak: stejný</option>
+                        {PLAYER_RANKS.map((r) => (
+                          <option key={r.value} value={r.value}>
+                            Peak: {r.label}
                           </option>
                         ))}
                       </select>
@@ -787,16 +863,16 @@ export function TeamsManagerSection({
                             profile_url: e.target.value,
                           })
                         }
-                        placeholder="OP.GG / U.GG odkaz (volitelné)"
-                        className="rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C] md:col-span-3"
+                        placeholder="OP.GG / U.GG odkaz"
+                        className="rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white outline-none focus:border-[#C89B3C] md:col-span-2"
                       />
 
                       <button
                         type="submit"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500/20 px-3 py-2 text-xs font-bold text-sky-200 ring-1 ring-sky-400/50 transition hover:bg-sky-500/30 md:col-span-2"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500/20 px-3 py-2 text-xs font-bold text-sky-200 ring-1 ring-sky-400/50 transition hover:bg-sky-500/30 md:col-span-1"
+                        title="Přidat hráče"
                       >
                         <UserPlus className="h-3.5 w-3.5" />
-                        Přidat hráče
                       </button>
                     </form>
 
@@ -807,7 +883,9 @@ export function TeamsManagerSection({
                         rankPoints={settings.rank_points}
                         offroleThreshold={settings.elo_offrole_threshold}
                         maxThreshold={settings.elo_max_threshold}
+                        currentWeight={settings.elo_current_weight ?? 60}
                         onUpdatePlayerPoints={handleUpdatePlayerPoints}
+                        onUpdatePlayerRanks={handleUpdatePlayerRanks}
                         showHeader={false}
                       />
                     </div>

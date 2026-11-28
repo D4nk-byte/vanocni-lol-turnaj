@@ -199,8 +199,9 @@ export const DEFAULT_RANK_POINTS: RankPointsMap = {
 };
 
 export function getPlayerPoints(
-  player: Pick<Player, "rank" | "custom_points">,
-  rankPoints: RankPointsMap
+  player: Pick<Player, "rank" | "peak_rank" | "custom_points">,
+  rankPoints: RankPointsMap,
+  currentWeight = 60
 ): number {
   if (
     player.custom_points !== null &&
@@ -209,7 +210,16 @@ export function getPlayerPoints(
   ) {
     return player.custom_points;
   }
-  return rankPoints[player.rank] ?? DEFAULT_RANK_POINTS[player.rank] ?? 0;
+  const currPts =
+    rankPoints[player.rank] ?? DEFAULT_RANK_POINTS[player.rank] ?? 0;
+  const effectivePeak = player.peak_rank || player.rank;
+  const peakPts =
+    rankPoints[effectivePeak] ?? DEFAULT_RANK_POINTS[effectivePeak] ?? currPts;
+  const clampedWeight = Number.isFinite(currentWeight)
+    ? Math.min(100, Math.max(0, currentWeight))
+    : 60;
+  const w = clampedWeight / 100;
+  return Math.round((currPts * w + peakPts * (1 - w)) * 100) / 100;
 }
 
 export function formatPoints(value: number): string {
@@ -221,7 +231,7 @@ export function getTeamEloStatus(
   settings: Pick<
     TournamentSettings,
     "rank_points" | "elo_offrole_threshold" | "elo_max_threshold"
-  >
+  > & { elo_current_weight?: number }
 ): {
   totalPoints: number;
   status: "OK" | "OFFROLE" | "OVER_CAP";
@@ -231,12 +241,16 @@ export function getTeamEloStatus(
   const rankPoints = settings.rank_points ?? DEFAULT_RANK_POINTS;
   const offrole = settings.elo_offrole_threshold ?? 25;
   const max = settings.elo_max_threshold ?? 28;
+  const currentWeight = settings.elo_current_weight ?? 60;
   const offroleLimit = Math.min(offrole, max);
   const maxLimit = Math.max(offrole, max);
 
   const totalPoints = team.players
     .filter((p) => p.role !== "SUB")
-    .reduce((sum, p) => sum + getPlayerPoints(p, rankPoints), 0);
+    .reduce(
+      (sum, p) => sum + getPlayerPoints(p, rankPoints, currentWeight),
+      0
+    );
 
   const status: "OK" | "OFFROLE" | "OVER_CAP" =
     totalPoints > maxLimit

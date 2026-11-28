@@ -34,6 +34,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Neplatný rank hráče." }, { status: 400 });
     }
 
+    let peakRank: PlayerRank | null = null;
+    if (body?.peak_rank !== undefined && body?.peak_rank !== null && body?.peak_rank !== "") {
+      if (typeof body.peak_rank !== "string" || !VALID_RANKS.has(body.peak_rank)) {
+        return NextResponse.json({ error: "Neplatný peak rank hráče." }, { status: 400 });
+      }
+      peakRank = body.peak_rank as PlayerRank;
+    }
+
     const customPoints =
       body?.custom_points === null || body?.custom_points === "" || body?.custom_points === undefined
         ? null
@@ -44,6 +52,7 @@ export async function POST(request: NextRequest) {
       riot_id: riotId,
       role: role as PlayerRole,
       rank: rank as PlayerRank,
+      peak_rank: peakRank,
       profile_url: sanitizeProfileUrl(body?.profile_url),
       custom_points: Number.isFinite(customPoints) ? customPoints : null,
     });

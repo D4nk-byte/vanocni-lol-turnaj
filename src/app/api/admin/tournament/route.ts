@@ -64,6 +64,10 @@ export async function PATCH(request: NextRequest) {
         typeof body?.elo_max_threshold === "number"
           ? body.elo_max_threshold
           : undefined,
+      elo_current_weight:
+        typeof body?.elo_current_weight === "number"
+          ? body.elo_current_weight
+          : undefined,
       rank_points:
         body?.rank_points && typeof body.rank_points === "object"
           ? body.rank_points

@@ -187,6 +187,11 @@ function initSchema(db: DatabaseSync) {
       `ALTER TABLE tournament_settings ADD COLUMN bracket_format TEXT NOT NULL DEFAULT 'SINGLE_ELIMINATION'`
     );
   }
+  if (!settingsCols.includes("elo_current_weight")) {
+    db.exec(
+      "ALTER TABLE tournament_settings ADD COLUMN elo_current_weight REAL NOT NULL DEFAULT 60"
+    );
+  }
 
   const playerCols = (
     db.prepare("PRAGMA table_info(players)").all() as { name: string }[]
@@ -194,6 +199,9 @@ function initSchema(db: DatabaseSync) {
 
   if (!playerCols.includes("custom_points")) {
     db.exec("ALTER TABLE players ADD COLUMN custom_points REAL DEFAULT NULL");
+  }
+  if (!playerCols.includes("peak_rank")) {
+    db.exec("ALTER TABLE players ADD COLUMN peak_rank TEXT DEFAULT NULL");
   }
 
   const matchCols = (
@@ -458,6 +466,7 @@ interface SettingsRow {
   bracket_format: BracketFormat;
   elo_offrole_threshold: number;
   elo_max_threshold: number;
+  elo_current_weight: number;
   rank_points_json: string;
   custom_texts_json: string;
   updated_at: string;
@@ -501,6 +510,11 @@ export function getSettings(): TournamentSettings {
         : 25,
     elo_max_threshold:
       typeof row.elo_max_threshold === "number" ? row.elo_max_threshold : 28,
+    elo_current_weight:
+      typeof row.elo_current_weight === "number" &&
+      Number.isFinite(row.elo_current_weight)
+        ? Math.min(100, Math.max(0, row.elo_current_weight))
+        : 60,
     rank_points: parsedRankPoints,
     custom_texts: parsedTexts,
     updated_at: row.updated_at,
@@ -514,6 +528,7 @@ export function updateSettings(input: {
   bracket_format?: BracketFormat;
   elo_offrole_threshold?: number;
   elo_max_threshold?: number;
+  elo_current_weight?: number;
   rank_points?: Partial<RankPointsMap>;
   custom_texts?: Partial<PublicTextsMap>;
 }): TournamentSettings {
@@ -534,6 +549,11 @@ export function updateSettings(input: {
     Number.isFinite(input.elo_max_threshold)
       ? input.elo_max_threshold
       : current.elo_max_threshold;
+  const nextCurrentWeight =
+    input.elo_current_weight !== undefined &&
+    Number.isFinite(input.elo_current_weight)
+      ? Math.min(100, Math.max(0, input.elo_current_weight))
+      : current.elo_current_weight;
   const nextRankPoints: RankPointsMap = input.rank_points
     ? { ...current.rank_points, ...input.rank_points }
     : current.rank_points;
@@ -545,7 +565,7 @@ export function updateSettings(input: {
   db.prepare(
     `UPDATE tournament_settings
      SET name = ?, subtitle = ?, mode = ?, bracket_format = ?,
-         elo_offrole_threshold = ?, elo_max_threshold = ?,
+         elo_offrole_threshold = ?, elo_max_threshold = ?, elo_current_weight = ?,
          rank_points_json = ?, custom_texts_json = ?, updated_at = ?
      WHERE id = 1`
   ).run(
@@ -555,6 +575,7 @@ export function updateSettings(input: {
     nextFormat,
     nextOffrole,
     nextMax,
+    nextCurrentWeight,
     JSON.stringify(nextRankPoints),
     JSON.stringify(nextCustomTexts),
     now
@@ -860,9 +881,9 @@ export function importFullBackup(
       db.prepare(
         `INSERT OR REPLACE INTO tournament_settings (
           id, name, subtitle, mode, bracket_format,
-          elo_offrole_threshold, elo_max_threshold,
+          elo_offrole_threshold, elo_max_threshold, elo_current_weight,
           rank_points_json, custom_texts_json, updated_at
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         s.name || "Vánoční LoL Turnaj 2026",
         s.subtitle ?? "",
@@ -870,6 +891,9 @@ export function importFullBackup(
         s.bracket_format || "SINGLE_ELIMINATION",
         Number.isFinite(s.elo_offrole_threshold) ? s.elo_offrole_threshold : 25,
         Number.isFinite(s.elo_max_threshold) ? s.elo_max_threshold : 28,
+        Number.isFinite(s.elo_current_weight)
+          ? Math.min(100, Math.max(0, s.elo_current_weight))
+          : 60,
         JSON.stringify({ ...DEFAULT_RANK_POINTS, ...(s.rank_points ?? {}) }),
         JSON.stringify({ ...DEFAULT_PUBLIC_TEXTS, ...(s.custom_texts ?? {}) }),
         now
@@ -885,8 +909,8 @@ export function importFullBackup(
        VALUES (?, ?, ?, ?, ?, ?)`
     );
     const insertPlayer = db.prepare(
-      `INSERT INTO players (team_id, riot_id, role, rank, profile_url, custom_points, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO players (team_id, riot_id, role, rank, peak_rank, profile_url, custom_points, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
     for (const t of backup.teams ?? []) {
@@ -907,6 +931,7 @@ export function importFullBackup(
           p.riot_id,
           p.role,
           p.rank,
+          p.peak_rank ?? null,
           p.profile_url || "",
           p.custom_points ?? null,
           p.created_at || now
@@ -1116,6 +1141,7 @@ export function createPlayer(input: {
   riot_id: string;
   role: PlayerRole;
   rank: PlayerRank;
+  peak_rank?: PlayerRank | null;
   profile_url?: string;
   custom_points?: number | null;
 }): Player {
@@ -1130,14 +1156,15 @@ export function createPlayer(input: {
 
   const result = db
     .prepare(
-      `INSERT INTO players (team_id, riot_id, role, rank, profile_url, custom_points, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO players (team_id, riot_id, role, rank, peak_rank, profile_url, custom_points, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.team_id,
       input.riot_id.trim(),
       input.role,
       input.rank,
+      input.peak_rank ?? null,
       input.profile_url?.trim() || "",
       customPts,
       now
@@ -1155,6 +1182,7 @@ export function updatePlayer(
     riot_id?: string;
     role?: PlayerRole;
     rank?: PlayerRank;
+    peak_rank?: PlayerRank | null;
     profile_url?: string;
     custom_points?: number | null;
   }
@@ -1171,14 +1199,20 @@ export function updatePlayer(
       ? input.custom_points
       : null;
 
+  const nextPeakRank =
+    input.peak_rank === undefined
+      ? existing.peak_rank ?? null
+      : input.peak_rank;
+
   db.prepare(
     `UPDATE players
-     SET riot_id = ?, role = ?, rank = ?, profile_url = ?, custom_points = ?
+     SET riot_id = ?, role = ?, rank = ?, peak_rank = ?, profile_url = ?, custom_points = ?
      WHERE id = ?`
   ).run(
     input.riot_id !== undefined ? input.riot_id.trim() : existing.riot_id,
     input.role ?? existing.role,
     input.rank ?? existing.rank,
+    nextPeakRank,
     input.profile_url !== undefined
       ? input.profile_url.trim()
       : existing.profile_url,

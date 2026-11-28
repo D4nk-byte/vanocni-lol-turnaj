@@ -35,11 +35,21 @@ export function EloBalanceSection({
   const [maxThreshold, setMaxThreshold] = useState<number>(
     settings.elo_max_threshold
   );
+  const [currentWeight, setCurrentWeight] = useState<number>(
+    settings.elo_current_weight ?? 60
+  );
   const [rankPoints, setRankPoints] = useState<RankPointsMap>({
     ...DEFAULT_RANK_POINTS,
     ...settings.rank_points,
   });
   const [saving, setSaving] = useState(false);
+
+  const peakWeight = Math.round((100 - currentWeight) * 100) / 100;
+
+  function updateCurrentWeight(val: number) {
+    if (!Number.isFinite(val)) return;
+    setCurrentWeight(Math.min(100, Math.max(0, Math.round(val))));
+  }
 
   async function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault();
@@ -51,6 +61,7 @@ export function EloBalanceSection({
         body: JSON.stringify({
           elo_offrole_threshold: offroleThreshold,
           elo_max_threshold: maxThreshold,
+          elo_current_weight: currentWeight,
           rank_points: rankPoints,
         }),
       });
@@ -60,7 +71,7 @@ export function EloBalanceSection({
         return;
       }
       await onReload();
-      showToast("Bodování ranků a limity byly uloženy.");
+      showToast("Bodování ranků, poměr a limity byly uloženy.");
     } finally {
       setSaving(false);
     }
@@ -69,7 +80,26 @@ export function EloBalanceSection({
   function handleResetDefaults() {
     setOffroleThreshold(25);
     setMaxThreshold(28);
+    setCurrentWeight(60);
     setRankPoints({ ...DEFAULT_RANK_POINTS });
+  }
+
+  async function handleUpdatePlayerRanks(
+    playerId: number,
+    rank: PlayerRank,
+    peakRank: PlayerRank | null
+  ) {
+    const res = await fetch(`/api/players/${playerId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rank, peak_rank: peakRank }),
+    });
+    if (!res.ok) {
+      showToast("Nepodařilo se upravit rank hráče.", "error");
+      return;
+    }
+    await onReload();
+    showToast("Aktuální / Peak rank hráče byl uložen.");
   }
 
   async function handleUpdatePlayerPoints(
@@ -112,7 +142,7 @@ export function EloBalanceSection({
   for (const team of teams) {
     const total = team.players
       .filter((p) => p.role !== "SUB")
-      .reduce((acc, p) => acc + getPlayerPoints(p, rankPoints), 0);
+      .reduce((acc, p) => acc + getPlayerPoints(p, rankPoints, currentWeight), 0);
     if (total > safeMax) overCapCount++;
     else if (total > safeOffrole) offroleCount++;
     else okCount++;
@@ -182,6 +212,83 @@ export function EloBalanceSection({
           </div>
         </div>
 
+        {/* Ratio: Current Rank vs Peak Rank */}
+        <div className="mt-4 rounded-xl border border-sky-500/35 bg-sky-500/10 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label className="block text-xs font-bold tracking-wider text-sky-200 uppercase">
+                Poměr váhy: Aktuální rank vs. Peak rank
+              </label>
+              <p className="mt-0.5 text-[11px] text-sky-100/75">
+                Výpočet: <strong className="text-white">(Aktuální × {currentWeight} %) + (Peak × {peakWeight} %)</strong>. Pokud hráč nemá nastavený Peak rank, počítá se 100 % aktuálního ranku.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: "60 / 40", val: 60 },
+                { label: "70 / 30", val: 70 },
+                { label: "50 / 50", val: 50 },
+                { label: "100 / 0", val: 100 },
+              ].map((preset) => (
+                <button
+                  key={preset.val}
+                  type="button"
+                  onClick={() => updateCurrentWeight(preset.val)}
+                  className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                    currentWeight === preset.val
+                      ? "border-sky-300 bg-sky-400/25 text-white"
+                      : "border-slate-700 bg-slate-900/80 text-slate-300 hover:border-sky-400/60"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 items-center gap-3 sm:grid-cols-12">
+            <div className="flex items-center gap-2 sm:col-span-3">
+              <span className="text-xs font-semibold text-sky-200">Aktuální</span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={currentWeight}
+                onChange={(e) => updateCurrentWeight(Number(e.target.value))}
+                className="w-20 rounded-lg border border-sky-400/50 bg-slate-950/90 px-2.5 py-1.5 text-center text-sm font-bold text-sky-200 outline-none focus:border-sky-300"
+              />
+              <span className="text-xs text-slate-400">%</span>
+            </div>
+
+            <div className="sm:col-span-6">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value={currentWeight}
+                onChange={(e) => updateCurrentWeight(Number(e.target.value))}
+                className="h-2 w-full cursor-pointer accent-sky-400"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 sm:col-span-3">
+              <span className="text-xs font-semibold text-purple-200">Peak</span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={peakWeight}
+                onChange={(e) => updateCurrentWeight(100 - Number(e.target.value))}
+                className="w-20 rounded-lg border border-purple-400/50 bg-slate-950/90 px-2.5 py-1.5 text-center text-sm font-bold text-purple-200 outline-none focus:border-purple-300"
+              />
+              <span className="text-xs text-slate-400">%</span>
+            </div>
+          </div>
+        </div>
+
         {/* Rank Points Grid */}
         <div className="mt-5">
           <div className="mb-2.5 text-xs font-semibold tracking-wider text-sky-200/80 uppercase">
@@ -246,7 +353,9 @@ export function EloBalanceSection({
               rankPoints={rankPoints}
               offroleThreshold={offroleThreshold}
               maxThreshold={maxThreshold}
+              currentWeight={currentWeight}
               onUpdatePlayerPoints={handleUpdatePlayerPoints}
+              onUpdatePlayerRanks={handleUpdatePlayerRanks}
             />
           ))}
         </div>

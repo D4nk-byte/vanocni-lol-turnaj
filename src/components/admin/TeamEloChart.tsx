@@ -10,10 +10,11 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import type { Player, RankPointsMap, Team } from "@/lib/types";
+import type { Player, PlayerRank, RankPointsMap, Team } from "@/lib/types";
 import {
   formatPoints,
   getPlayerPoints,
+  PLAYER_RANKS,
   RANK_MAP,
 } from "@/lib/constants";
 import { RoleIcon } from "../RoleIcon";
@@ -24,9 +25,15 @@ interface TeamEloChartProps {
   rankPoints: RankPointsMap;
   offroleThreshold: number;
   maxThreshold: number;
+  currentWeight?: number;
   onUpdatePlayerPoints?: (
     playerId: number,
     customPoints: number | null
+  ) => Promise<void>;
+  onUpdatePlayerRanks?: (
+    playerId: number,
+    rank: PlayerRank,
+    peakRank: PlayerRank | null
   ) => Promise<void>;
   showHeader?: boolean;
 }
@@ -36,7 +43,9 @@ export function TeamEloChart({
   rankPoints,
   offroleThreshold,
   maxThreshold,
+  currentWeight = 60,
   onUpdatePlayerPoints,
+  onUpdatePlayerRanks,
   showHeader = true,
 }: TeamEloChartProps) {
   const [editingPlayerId, setEditingPlayerId] = useState<number | null>(null);
@@ -47,7 +56,7 @@ export function TeamEloChart({
   const subPlayers = team.players.filter((p) => p.role === "SUB");
 
   const totalPoints = activePlayers.reduce(
-    (sum, p) => sum + getPlayerPoints(p, rankPoints),
+    (sum, p) => sum + getPlayerPoints(p, rankPoints, currentWeight),
     0
   );
 
@@ -64,7 +73,7 @@ export function TeamEloChart({
 
   const maxPlayerScale = Math.max(
     12,
-    ...team.players.map((p) => getPlayerPoints(p, rankPoints))
+    ...team.players.map((p) => getPlayerPoints(p, rankPoints, currentWeight))
   );
 
   const gaugeMax = Math.max(
@@ -79,7 +88,7 @@ export function TeamEloChart({
 
   function startEdit(player: Player) {
     setEditingPlayerId(player.id);
-    setDraftValue(String(getPlayerPoints(player, rankPoints)));
+    setDraftValue(String(getPlayerPoints(player, rankPoints, currentWeight)));
   }
 
   async function saveEdit(playerId: number) {
@@ -164,9 +173,10 @@ export function TeamEloChart({
       ) : (
         <div className="space-y-3">
           {activePlayers.map((player) => {
-            const pts = getPlayerPoints(player, rankPoints);
+            const pts = getPlayerPoints(player, rankPoints, currentWeight);
             const widthPct = Math.min(100, Math.max(4, (pts / maxPlayerScale) * 100));
             const rankMeta = RANK_MAP[player.rank] ?? RANK_MAP.UNRANKED;
+            const peakMeta = player.peak_rank ? RANK_MAP[player.peak_rank] : null;
             const isCustom =
               player.custom_points !== null &&
               player.custom_points !== undefined;
@@ -174,15 +184,65 @@ export function TeamEloChart({
 
             return (
               <div key={player.id} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex min-w-0 items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <RoleIcon role={player.role} className="h-3.5 w-3.5" />
                     <span className="truncate font-semibold text-slate-100">
                       {player.riot_id}
                     </span>
-                    <span className="hidden text-[11px] text-slate-400 sm:inline">
-                      ({rankMeta.label})
-                    </span>
+                    {onUpdatePlayerRanks ? (
+                      <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                        <select
+                          aria-label="Aktuální rank"
+                          title="Aktuální rank"
+                          value={player.rank}
+                          onChange={(e) =>
+                            onUpdatePlayerRanks(
+                              player.id,
+                              e.target.value as PlayerRank,
+                              player.peak_rank ?? null
+                            )
+                          }
+                          className="rounded border border-sky-500/40 bg-slate-950 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200 outline-none focus:border-sky-400"
+                        >
+                          {PLAYER_RANKS.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              Akt: {r.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Peak rank"
+                          title="Peak rank (za poslední 2 roky)"
+                          value={player.peak_rank ?? ""}
+                          onChange={(e) =>
+                            onUpdatePlayerRanks(
+                              player.id,
+                              player.rank,
+                              e.target.value
+                                ? (e.target.value as PlayerRank)
+                                : null
+                            )
+                          }
+                          className="rounded border border-purple-500/40 bg-slate-950 px-1.5 py-0.5 text-[10px] font-semibold text-purple-200 outline-none focus:border-purple-400"
+                        >
+                          <option value="">Peak: stejný</option>
+                          {PLAYER_RANKS.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              Peak: {r.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <span className="hidden text-[11px] text-slate-400 sm:inline">
+                        ({rankMeta.label}
+                        {peakMeta && player.peak_rank !== player.rank
+                          ? ` • Peak: ${peakMeta.label}`
+                          : ""}
+                        )
+                      </span>
+                    )}
                     {isCustom && (
                       <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
                         ručně
@@ -273,15 +333,58 @@ export function TeamEloChart({
                 Náhradníci (nezapočítáno do základu)
               </div>
               {subPlayers.map((player) => {
-                const pts = getPlayerPoints(player, rankPoints);
+                const pts = getPlayerPoints(player, rankPoints, currentWeight);
                 return (
                   <div
                     key={player.id}
-                    className="flex items-center justify-between text-xs text-slate-400"
+                    className="flex flex-wrap items-center justify-between gap-2 py-0.5 text-xs text-slate-400"
                   >
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
                       <RoleIcon role={player.role} className="h-3 w-3" />
                       {player.riot_id}
+                      {onUpdatePlayerRanks && (
+                        <>
+                          <select
+                            aria-label="Aktuální rank náhradníka"
+                            value={player.rank}
+                            onChange={(e) =>
+                              onUpdatePlayerRanks(
+                                player.id,
+                                e.target.value as PlayerRank,
+                                player.peak_rank ?? null
+                              )
+                            }
+                            className="rounded border border-sky-500/35 bg-slate-950 px-1 py-0.5 text-[10px] text-sky-200 outline-none"
+                          >
+                            {PLAYER_RANKS.map((r) => (
+                              <option key={r.value} value={r.value}>
+                                Akt: {r.label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="Peak rank náhradníka"
+                            value={player.peak_rank ?? ""}
+                            onChange={(e) =>
+                              onUpdatePlayerRanks(
+                                player.id,
+                                player.rank,
+                                e.target.value
+                                  ? (e.target.value as PlayerRank)
+                                  : null
+                              )
+                            }
+                            className="rounded border border-purple-500/35 bg-slate-950 px-1 py-0.5 text-[10px] text-purple-200 outline-none"
+                          >
+                            <option value="">Peak: stejný</option>
+                            {PLAYER_RANKS.map((r) => (
+                              <option key={r.value} value={r.value}>
+                                Peak: {r.label}
+                              </option>
+                            ))}
+                          </select>
+                        </>
+                      )}
                     </span>
                     <span className="tabular-nums">{formatPoints(pts)} b.</span>
                   </div>
