@@ -38,6 +38,12 @@ export function EloBalanceSection({
   const [currentWeight, setCurrentWeight] = useState<number>(
     settings.elo_current_weight ?? 60
   );
+  const [peakYears, setPeakYears] = useState<number>(
+    settings.elo_peak_years ?? 2
+  );
+  const [flexWeight, setFlexWeight] = useState<number>(
+    settings.elo_flex_weight ?? 100
+  );
   const [rankPoints, setRankPoints] = useState<RankPointsMap>({
     ...DEFAULT_RANK_POINTS,
     ...settings.rank_points,
@@ -51,6 +57,11 @@ export function EloBalanceSection({
     setCurrentWeight(Math.min(100, Math.max(0, Math.round(val))));
   }
 
+  function updateFlexWeight(val: number) {
+    if (!Number.isFinite(val)) return;
+    setFlexWeight(Math.min(100, Math.max(0, Math.round(val))));
+  }
+
   async function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -62,6 +73,8 @@ export function EloBalanceSection({
           elo_offrole_threshold: offroleThreshold,
           elo_max_threshold: maxThreshold,
           elo_current_weight: currentWeight,
+          elo_peak_years: peakYears,
+          elo_flex_weight: flexWeight,
           rank_points: rankPoints,
         }),
       });
@@ -71,7 +84,7 @@ export function EloBalanceSection({
         return;
       }
       await onReload();
-      showToast("Bodování ranků, poměr a limity byly uloženy.");
+      showToast("Bodování ranků, poměry, období peaku a limity byly uloženy.");
     } finally {
       setSaving(false);
     }
@@ -81,25 +94,31 @@ export function EloBalanceSection({
     setOffroleThreshold(25);
     setMaxThreshold(28);
     setCurrentWeight(60);
+    setPeakYears(2);
+    setFlexWeight(100);
     setRankPoints({ ...DEFAULT_RANK_POINTS });
   }
 
   async function handleUpdatePlayerRanks(
     playerId: number,
-    rank: PlayerRank,
-    peakRank: PlayerRank | null
+    ranks: {
+      rank: PlayerRank;
+      peak_rank: PlayerRank | null;
+      flex_rank: PlayerRank | null;
+      flex_peak_rank: PlayerRank | null;
+    }
   ) {
     const res = await fetch(`/api/players/${playerId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rank, peak_rank: peakRank }),
+      body: JSON.stringify(ranks),
     });
     if (!res.ok) {
       showToast("Nepodařilo se upravit rank hráče.", "error");
       return;
     }
     await onReload();
-    showToast("Aktuální / Peak rank hráče byl uložen.");
+    showToast("Solo/Flex ranky hráče byly uloženy.");
   }
 
   async function handleUpdatePlayerPoints(
@@ -142,7 +161,10 @@ export function EloBalanceSection({
   for (const team of teams) {
     const total = team.players
       .filter((p) => p.role !== "SUB")
-      .reduce((acc, p) => acc + getPlayerPoints(p, rankPoints, currentWeight), 0);
+      .reduce(
+        (acc, p) => acc + getPlayerPoints(p, rankPoints, currentWeight, flexWeight),
+        0
+      );
     if (total > safeMax) overCapCount++;
     else if (total > safeOffrole) offroleCount++;
     else okCount++;
@@ -289,6 +311,118 @@ export function EloBalanceSection({
           </div>
         </div>
 
+        {/* FlexQ vs Solo/Duo Weight + Peak Lookback Years */}
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* FlexQ Value % Slider */}
+          <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-emerald-200 uppercase">
+                  Hodnota FlexQ vůči Solo/Duo (%)
+                </label>
+                <p className="mt-0.5 text-[11px] text-emerald-100/75">
+                  Solo/Duo = <strong>100 %</strong>, Flex ={" "}
+                  <strong className="text-white">{flexWeight} %</strong> (počítá se vyšší z obou).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {[100, 80, 70, 50, 0].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => updateFlexWeight(v)}
+                    className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold transition ${
+                      flexWeight === v
+                        ? "border-emerald-300 bg-emerald-400/25 text-white"
+                        : "border-slate-700 bg-slate-900/80 text-slate-300 hover:border-emerald-400/60"
+                    }`}
+                  >
+                    {v}%
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center gap-3">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value={flexWeight}
+                onChange={(e) => updateFlexWeight(Number(e.target.value))}
+                className="h-2 flex-1 cursor-pointer accent-emerald-400"
+              />
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={flexWeight}
+                onChange={(e) => updateFlexWeight(Number(e.target.value))}
+                className="w-20 rounded-lg border border-emerald-400/50 bg-slate-950/90 px-2.5 py-1.5 text-center text-sm font-bold text-emerald-200 outline-none focus:border-emerald-300"
+              />
+              <span className="text-xs text-slate-400">%</span>
+            </div>
+          </div>
+
+          {/* Peak Lookback Years */}
+          <div className="rounded-xl border border-purple-500/35 bg-purple-500/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label className="block text-xs font-bold tracking-wider text-purple-200 uppercase">
+                  Období pro Peak rank (OP.GG)
+                </label>
+                <p className="mt-0.5 text-[11px] text-purple-100/75">
+                  {peakYears === 0
+                    ? "Při načítání z OP.GG se bere nejvyšší rank za celou historii (all-time)."
+                    : `Při načítání z OP.GG se bere nejvyšší rank za posledních ${peakYears} ${
+                        peakYears === 1 ? "rok" : peakYears <= 4 ? "roky" : "let"
+                      }.`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {[
+                  { label: "1 rok", val: 1 },
+                  { label: "2 roky", val: 2 },
+                  { label: "3 roky", val: 3 },
+                  { label: "Vše", val: 0 },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setPeakYears(opt.val)}
+                    className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold transition ${
+                      peakYears === opt.val
+                        ? "border-purple-300 bg-purple-400/25 text-white"
+                        : "border-slate-700 bg-slate-900/80 text-slate-300 hover:border-purple-400/60"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center gap-2.5">
+              <span className="text-xs font-semibold text-purple-200">
+                Počet let (0 = vše):
+              </span>
+              <input
+                type="number"
+                min="0"
+                max="15"
+                step="1"
+                value={peakYears}
+                onChange={(e) =>
+                  setPeakYears(Math.max(0, Math.round(Number(e.target.value) || 0)))
+                }
+                className="w-20 rounded-lg border border-purple-400/50 bg-slate-950/90 px-2.5 py-1.5 text-center text-sm font-bold text-purple-200 outline-none focus:border-purple-300"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Rank Points Grid */}
         <div className="mt-5">
           <div className="mb-2.5 text-xs font-semibold tracking-wider text-sky-200/80 uppercase">
@@ -354,6 +488,7 @@ export function EloBalanceSection({
               offroleThreshold={offroleThreshold}
               maxThreshold={maxThreshold}
               currentWeight={currentWeight}
+              flexWeight={flexWeight}
               onUpdatePlayerPoints={handleUpdatePlayerPoints}
               onUpdatePlayerRanks={handleUpdatePlayerRanks}
             />

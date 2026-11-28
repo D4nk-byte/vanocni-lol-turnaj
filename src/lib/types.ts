@@ -61,6 +61,8 @@ export interface TournamentSettings {
   elo_offrole_threshold: number;
   elo_max_threshold: number;
   elo_current_weight: number;
+  elo_peak_years: number;
+  elo_flex_weight: number;
   rank_points: RankPointsMap;
   custom_texts: PublicTextsMap;
   updated_at: string;
@@ -73,6 +75,8 @@ export interface Player {
   role: PlayerRole;
   rank: PlayerRank;
   peak_rank?: PlayerRank | null;
+  flex_rank?: PlayerRank | null;
+  flex_peak_rank?: PlayerRank | null;
   profile_url: string;
   custom_points: number | null;
   created_at: string;

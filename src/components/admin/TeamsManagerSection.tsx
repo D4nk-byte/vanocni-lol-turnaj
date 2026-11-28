@@ -100,12 +100,16 @@ export function TeamsManagerSection({
     role: PlayerRole;
     rank: PlayerRank;
     peak_rank: PlayerRank | "";
+    flex_rank: PlayerRank | "";
+    flex_peak_rank: PlayerRank | "";
     profile_url: string;
   }>({
     riot_id: "",
     role: "TOP",
     rank: "GOLD",
     peak_rank: "",
+    flex_rank: "",
+    flex_peak_rank: "",
     profile_url: "",
   });
 
@@ -218,6 +222,8 @@ export function TeamsManagerSection({
       role: "TOP",
       rank: "GOLD",
       peak_rank: "",
+      flex_rank: "",
+      flex_peak_rank: "",
       profile_url: "",
     });
     await onReload();
@@ -287,20 +293,24 @@ export function TeamsManagerSection({
 
   async function handleUpdatePlayerRanks(
     playerId: number,
-    rank: PlayerRank,
-    peakRank: PlayerRank | null
+    ranks: {
+      rank: PlayerRank;
+      peak_rank: PlayerRank | null;
+      flex_rank: PlayerRank | null;
+      flex_peak_rank: PlayerRank | null;
+    }
   ) {
     const res = await fetch(`/api/players/${playerId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rank, peak_rank: peakRank }),
+      body: JSON.stringify(ranks),
     });
     if (!res.ok) {
       showToast("Nepodařilo se upravit rank hráče.", "error");
       return;
     }
     await onReload();
-    showToast("Aktuální / Peak rank hráče byl uložen.");
+    showToast("Solo/Flex ranky hráče byly uloženy.");
   }
 
   async function handleLookupNewPlayer() {
@@ -313,7 +323,10 @@ export function TeamsManagerSection({
       const res = await fetch("/api/players/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ riot_id: newPlayer.riot_id }),
+        body: JSON.stringify({
+          riot_id: newPlayer.riot_id,
+          peak_years: settings.elo_peak_years ?? 2,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -324,6 +337,8 @@ export function TeamsManagerSection({
         ...prev,
         rank: json.rank as PlayerRank,
         peak_rank: (json.peak_rank as PlayerRank | null) ?? "",
+        flex_rank: (json.flex_rank as PlayerRank | null) ?? "",
+        flex_peak_rank: (json.flex_peak_rank as PlayerRank | null) ?? "",
         profile_url: json.profile_url || prev.profile_url,
       }));
       showToast(`OP.GG načteno (${json.details}) – hodnoty můžete ještě upravit.`);
@@ -340,7 +355,10 @@ export function TeamsManagerSection({
       const res = await fetch("/api/players/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ riot_id: player.riot_id }),
+        body: JSON.stringify({
+          riot_id: player.riot_id,
+          peak_years: settings.elo_peak_years ?? 2,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -353,6 +371,8 @@ export function TeamsManagerSection({
         body: JSON.stringify({
           rank: json.rank,
           peak_rank: json.peak_rank ?? null,
+          flex_rank: json.flex_rank ?? null,
+          flex_peak_rank: json.flex_peak_rank ?? null,
           profile_url: json.profile_url,
         }),
       });
@@ -986,6 +1006,7 @@ export function TeamsManagerSection({
                         offroleThreshold={settings.elo_offrole_threshold}
                         maxThreshold={settings.elo_max_threshold}
                         currentWeight={settings.elo_current_weight ?? 60}
+                        flexWeight={settings.elo_flex_weight ?? 100}
                         onUpdatePlayerPoints={handleUpdatePlayerPoints}
                         onUpdatePlayerRanks={handleUpdatePlayerRanks}
                         showHeader={false}

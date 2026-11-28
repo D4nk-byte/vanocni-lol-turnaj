@@ -199,9 +199,13 @@ export const DEFAULT_RANK_POINTS: RankPointsMap = {
 };
 
 export function getPlayerPoints(
-  player: Pick<Player, "rank" | "peak_rank" | "custom_points">,
+  player: Pick<
+    Player,
+    "rank" | "peak_rank" | "flex_rank" | "flex_peak_rank" | "custom_points"
+  >,
   rankPoints: RankPointsMap,
-  currentWeight = 60
+  currentWeight = 60,
+  flexWeight = 100
 ): number {
   if (
     player.custom_points !== null &&
@@ -210,16 +214,42 @@ export function getPlayerPoints(
   ) {
     return player.custom_points;
   }
-  const currPts =
-    rankPoints[player.rank] ?? DEFAULT_RANK_POINTS[player.rank] ?? 0;
-  const effectivePeak = player.peak_rank || player.rank;
-  const peakPts =
-    rankPoints[effectivePeak] ?? DEFAULT_RANK_POINTS[effectivePeak] ?? currPts;
-  const clampedWeight = Number.isFinite(currentWeight)
+
+  const clampedCurrW = Number.isFinite(currentWeight)
     ? Math.min(100, Math.max(0, currentWeight))
     : 60;
-  const w = clampedWeight / 100;
-  return Math.round((currPts * w + peakPts * (1 - w)) * 100) / 100;
+  const w = clampedCurrW / 100;
+
+  const clampedFlexW = Number.isFinite(flexWeight)
+    ? Math.min(100, Math.max(0, flexWeight))
+    : 100;
+  const fw = clampedFlexW / 100;
+
+  // Solo/Duo score
+  const soloCurrPts =
+    rankPoints[player.rank] ?? DEFAULT_RANK_POINTS[player.rank] ?? 0;
+  const effectiveSoloPeak = player.peak_rank || player.rank;
+  const soloPeakPts =
+    rankPoints[effectiveSoloPeak] ??
+    DEFAULT_RANK_POINTS[effectiveSoloPeak] ??
+    soloCurrPts;
+  const soloScore = soloCurrPts * w + soloPeakPts * (1 - w);
+
+  // Flex score (only if flex_rank or flex_peak_rank is set)
+  let flexScore = 0;
+  if (player.flex_rank || player.flex_peak_rank) {
+    const flexCurrRank = player.flex_rank || "UNRANKED";
+    const flexPeakRank = player.flex_peak_rank || player.flex_rank || "UNRANKED";
+    const flexCurrPts =
+      flexCurrRank === "UNRANKED" && !player.flex_rank
+        ? 0
+        : rankPoints[flexCurrRank] ?? DEFAULT_RANK_POINTS[flexCurrRank] ?? 0;
+    const flexPeakPts =
+      rankPoints[flexPeakRank] ?? DEFAULT_RANK_POINTS[flexPeakRank] ?? flexCurrPts;
+    flexScore = (flexCurrPts * w + flexPeakPts * (1 - w)) * fw;
+  }
+
+  return Math.round(Math.max(soloScore, flexScore) * 100) / 100;
 }
 
 export function formatPoints(value: number): string {
@@ -231,7 +261,7 @@ export function getTeamEloStatus(
   settings: Pick<
     TournamentSettings,
     "rank_points" | "elo_offrole_threshold" | "elo_max_threshold"
-  > & { elo_current_weight?: number }
+  > & { elo_current_weight?: number; elo_flex_weight?: number }
 ): {
   totalPoints: number;
   status: "OK" | "OFFROLE" | "OVER_CAP";
@@ -242,13 +272,14 @@ export function getTeamEloStatus(
   const offrole = settings.elo_offrole_threshold ?? 25;
   const max = settings.elo_max_threshold ?? 28;
   const currentWeight = settings.elo_current_weight ?? 60;
+  const flexWeight = settings.elo_flex_weight ?? 100;
   const offroleLimit = Math.min(offrole, max);
   const maxLimit = Math.max(offrole, max);
 
   const totalPoints = team.players
     .filter((p) => p.role !== "SUB")
     .reduce(
-      (sum, p) => sum + getPlayerPoints(p, rankPoints, currentWeight),
+      (sum, p) => sum + getPlayerPoints(p, rankPoints, currentWeight, flexWeight),
       0
     );
 

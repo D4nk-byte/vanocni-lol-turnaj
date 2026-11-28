@@ -20,20 +20,27 @@ import {
 import { RoleIcon } from "../RoleIcon";
 import { TeamAvatar } from "../TeamAvatar";
 
+export interface PlayerRanksPatch {
+  rank: PlayerRank;
+  peak_rank: PlayerRank | null;
+  flex_rank: PlayerRank | null;
+  flex_peak_rank: PlayerRank | null;
+}
+
 interface TeamEloChartProps {
   team: Team;
   rankPoints: RankPointsMap;
   offroleThreshold: number;
   maxThreshold: number;
   currentWeight?: number;
+  flexWeight?: number;
   onUpdatePlayerPoints?: (
     playerId: number,
     customPoints: number | null
   ) => Promise<void>;
   onUpdatePlayerRanks?: (
     playerId: number,
-    rank: PlayerRank,
-    peakRank: PlayerRank | null
+    ranks: PlayerRanksPatch
   ) => Promise<void>;
   showHeader?: boolean;
 }
@@ -44,6 +51,7 @@ export function TeamEloChart({
   offroleThreshold,
   maxThreshold,
   currentWeight = 60,
+  flexWeight = 100,
   onUpdatePlayerPoints,
   onUpdatePlayerRanks,
   showHeader = true,
@@ -56,7 +64,7 @@ export function TeamEloChart({
   const subPlayers = team.players.filter((p) => p.role === "SUB");
 
   const totalPoints = activePlayers.reduce(
-    (sum, p) => sum + getPlayerPoints(p, rankPoints, currentWeight),
+    (sum, p) => sum + getPlayerPoints(p, rankPoints, currentWeight, flexWeight),
     0
   );
 
@@ -86,7 +94,9 @@ export function TeamEloChart({
 
   function startEdit(player: Player) {
     setEditingPlayerId(player.id);
-    setDraftValue(String(getPlayerPoints(player, rankPoints, currentWeight)));
+    setDraftValue(
+      String(getPlayerPoints(player, rankPoints, currentWeight, flexWeight))
+    );
   }
 
   async function saveEdit(playerId: number) {
@@ -171,7 +181,7 @@ export function TeamEloChart({
       ) : (
         <div className="space-y-3">
           {activePlayers.map((player) => {
-            const pts = getPlayerPoints(player, rankPoints, currentWeight);
+            const pts = getPlayerPoints(player, rankPoints, currentWeight, flexWeight);
             const widthPct =
               pts <= 0 ? 0 : Math.min(100, Math.max(3, (pts / maxPlayerScale) * 100));
             const rankMeta = RANK_MAP[player.rank] ?? RANK_MAP.UNRANKED;
@@ -180,6 +190,23 @@ export function TeamEloChart({
               player.custom_points !== null &&
               player.custom_points !== undefined;
             const isEditing = editingPlayerId === player.id;
+
+            const patchRanks = (partial: Partial<PlayerRanksPatch>) =>
+              onUpdatePlayerRanks?.(player.id, {
+                rank: partial.rank ?? player.rank,
+                peak_rank:
+                  partial.peak_rank !== undefined
+                    ? partial.peak_rank
+                    : player.peak_rank ?? null,
+                flex_rank:
+                  partial.flex_rank !== undefined
+                    ? partial.flex_rank
+                    : player.flex_rank ?? null,
+                flex_peak_rank:
+                  partial.flex_peak_rank !== undefined
+                    ? partial.flex_peak_rank
+                    : player.flex_peak_rank ?? null,
+              });
 
             return (
               <div key={player.id} className="space-y-1.5">
@@ -192,43 +219,77 @@ export function TeamEloChart({
                     {onUpdatePlayerRanks ? (
                       <div className="flex flex-wrap items-center gap-1 text-[10px]">
                         <select
-                          aria-label="Aktuální rank"
-                          title="Aktuální rank"
+                          aria-label="Solo/Duo aktuální rank"
+                          title="Solo/Duo aktuální rank"
                           value={player.rank}
                           onChange={(e) =>
-                            onUpdatePlayerRanks(
-                              player.id,
-                              e.target.value as PlayerRank,
-                              player.peak_rank ?? null
-                            )
+                            patchRanks({ rank: e.target.value as PlayerRank })
                           }
                           className="rounded border border-sky-500/40 bg-slate-950 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200 outline-none focus:border-sky-400"
                         >
                           {PLAYER_RANKS.map((r) => (
                             <option key={r.value} value={r.value}>
-                              Akt: {r.label}
+                              Solo: {r.label}
                             </option>
                           ))}
                         </select>
                         <select
-                          aria-label="Peak rank"
-                          title="Peak rank (za poslední 2 roky)"
+                          aria-label="Solo/Duo peak rank"
+                          title="Solo/Duo peak rank"
                           value={player.peak_rank ?? ""}
                           onChange={(e) =>
-                            onUpdatePlayerRanks(
-                              player.id,
-                              player.rank,
-                              e.target.value
+                            patchRanks({
+                              peak_rank: e.target.value
                                 ? (e.target.value as PlayerRank)
-                                : null
-                            )
+                                : null,
+                            })
                           }
                           className="rounded border border-purple-500/40 bg-slate-950 px-1.5 py-0.5 text-[10px] font-semibold text-purple-200 outline-none focus:border-purple-400"
                         >
-                          <option value="">Peak: stejný</option>
+                          <option value="">S-Peak: stejný</option>
                           {PLAYER_RANKS.map((r) => (
                             <option key={r.value} value={r.value}>
-                              Peak: {r.label}
+                              S-Peak: {r.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Flex aktuální rank"
+                          title="Flex aktuální rank"
+                          value={player.flex_rank ?? ""}
+                          onChange={(e) =>
+                            patchRanks({
+                              flex_rank: e.target.value
+                                ? (e.target.value as PlayerRank)
+                                : null,
+                            })
+                          }
+                          className="rounded border border-emerald-500/40 bg-slate-950 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200 outline-none focus:border-emerald-400"
+                        >
+                          <option value="">Flex: žádný</option>
+                          {PLAYER_RANKS.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              Flex: {r.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Flex peak rank"
+                          title="Flex peak rank"
+                          value={player.flex_peak_rank ?? ""}
+                          onChange={(e) =>
+                            patchRanks({
+                              flex_peak_rank: e.target.value
+                                ? (e.target.value as PlayerRank)
+                                : null,
+                            })
+                          }
+                          className="rounded border border-teal-500/40 bg-slate-950 px-1.5 py-0.5 text-[10px] font-semibold text-teal-200 outline-none focus:border-teal-400"
+                        >
+                          <option value="">F-Peak: žádný</option>
+                          {PLAYER_RANKS.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              F-Peak: {r.label}
                             </option>
                           ))}
                         </select>
@@ -332,7 +393,23 @@ export function TeamEloChart({
                 Náhradníci (nezapočítáno do základu)
               </div>
               {subPlayers.map((player) => {
-                const pts = getPlayerPoints(player, rankPoints, currentWeight);
+                const pts = getPlayerPoints(player, rankPoints, currentWeight, flexWeight);
+                const patchSub = (partial: Partial<PlayerRanksPatch>) =>
+                  onUpdatePlayerRanks?.(player.id, {
+                    rank: partial.rank ?? player.rank,
+                    peak_rank:
+                      partial.peak_rank !== undefined
+                        ? partial.peak_rank
+                        : player.peak_rank ?? null,
+                    flex_rank:
+                      partial.flex_rank !== undefined
+                        ? partial.flex_rank
+                        : player.flex_rank ?? null,
+                    flex_peak_rank:
+                      partial.flex_peak_rank !== undefined
+                        ? partial.flex_peak_rank
+                        : player.flex_peak_rank ?? null,
+                  });
                 return (
                   <div
                     key={player.id}
@@ -344,41 +421,35 @@ export function TeamEloChart({
                       {onUpdatePlayerRanks && (
                         <>
                           <select
-                            aria-label="Aktuální rank náhradníka"
+                            aria-label="Solo rank náhradníka"
                             value={player.rank}
                             onChange={(e) =>
-                              onUpdatePlayerRanks(
-                                player.id,
-                                e.target.value as PlayerRank,
-                                player.peak_rank ?? null
-                              )
+                              patchSub({ rank: e.target.value as PlayerRank })
                             }
                             className="rounded border border-sky-500/35 bg-slate-950 px-1 py-0.5 text-[10px] text-sky-200 outline-none"
                           >
                             {PLAYER_RANKS.map((r) => (
                               <option key={r.value} value={r.value}>
-                                Akt: {r.label}
+                                Solo: {r.label}
                               </option>
                             ))}
                           </select>
                           <select
-                            aria-label="Peak rank náhradníka"
-                            value={player.peak_rank ?? ""}
+                            aria-label="Flex rank náhradníka"
+                            value={player.flex_rank ?? ""}
                             onChange={(e) =>
-                              onUpdatePlayerRanks(
-                                player.id,
-                                player.rank,
-                                e.target.value
+                              patchSub({
+                                flex_rank: e.target.value
                                   ? (e.target.value as PlayerRank)
-                                  : null
-                              )
+                                  : null,
+                              })
                             }
-                            className="rounded border border-purple-500/35 bg-slate-950 px-1 py-0.5 text-[10px] text-purple-200 outline-none"
+                            className="rounded border border-emerald-500/35 bg-slate-950 px-1 py-0.5 text-[10px] text-emerald-200 outline-none"
                           >
-                            <option value="">Peak: stejný</option>
+                            <option value="">Flex: žádný</option>
                             {PLAYER_RANKS.map((r) => (
                               <option key={r.value} value={r.value}>
-                                Peak: {r.label}
+                                Flex: {r.label}
                               </option>
                             ))}
                           </select>

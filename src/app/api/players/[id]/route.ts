@@ -41,6 +41,28 @@ export async function PATCH(
       }
     }
 
+    let parsedFlexRank: PlayerRank | null | undefined = undefined;
+    if (body?.flex_rank !== undefined) {
+      if (body.flex_rank === null || body.flex_rank === "") {
+        parsedFlexRank = null;
+      } else if (typeof body.flex_rank === "string" && VALID_RANKS.has(body.flex_rank)) {
+        parsedFlexRank = body.flex_rank as PlayerRank;
+      } else {
+        return NextResponse.json({ error: "Neplatný Flex rank hráče." }, { status: 400 });
+      }
+    }
+
+    let parsedFlexPeakRank: PlayerRank | null | undefined = undefined;
+    if (body?.flex_peak_rank !== undefined) {
+      if (body.flex_peak_rank === null || body.flex_peak_rank === "") {
+        parsedFlexPeakRank = null;
+      } else if (typeof body.flex_peak_rank === "string" && VALID_RANKS.has(body.flex_peak_rank)) {
+        parsedFlexPeakRank = body.flex_peak_rank as PlayerRank;
+      } else {
+        return NextResponse.json({ error: "Neplatný Flex peak rank hráče." }, { status: 400 });
+      }
+    }
+
     let parsedCustomPoints: number | null | undefined = undefined;
     if (body?.custom_points !== undefined) {
       if (body.custom_points === null || body.custom_points === "") {
@@ -56,6 +78,8 @@ export async function PATCH(
       role: body?.role as PlayerRole | undefined,
       rank: body?.rank as PlayerRank | undefined,
       peak_rank: parsedPeakRank,
+      flex_rank: parsedFlexRank,
+      flex_peak_rank: parsedFlexPeakRank,
       profile_url:
         body?.profile_url !== undefined
           ? sanitizeProfileUrl(body.profile_url)

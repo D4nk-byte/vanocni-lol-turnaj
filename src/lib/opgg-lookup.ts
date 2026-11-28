@@ -34,10 +34,15 @@ export interface OpggLookupResult {
   region: string;
   rank: PlayerRank;
   peak_rank: PlayerRank | null;
+  flex_rank: PlayerRank | null;
+  flex_peak_rank: PlayerRank | null;
   details: string;
 }
 
-function parseRiotId(riotId: string, fallbackTag: string): { gameName: string; tagLine: string } | null {
+function parseRiotId(
+  riotId: string,
+  fallbackTag: string
+): { gameName: string; tagLine: string } | null {
   const cleaned = riotId.trim();
   if (!cleaned) return null;
   const hashIdx = cleaned.lastIndexOf("#");
@@ -49,10 +54,79 @@ function parseRiotId(riotId: string, fallbackTag: string): { gameName: string; t
   return { gameName: cleaned, tagLine: fallbackTag };
 }
 
+function extractQueueBlock(
+  unescaped: string,
+  blockMatch: RegExpMatchArray | undefined,
+  seoQueueRank: PlayerRank | null,
+  peakYears: number
+): { current: PlayerRank; peak: PlayerRank | null } {
+  let current: PlayerRank = seoQueueRank ?? "UNRANKED";
+  let currentSeasonTop: PlayerRank = current;
+
+  if (!blockMatch || blockMatch.index === undefined) {
+    return {
+      current,
+      peak: null,
+    };
+  }
+
+  const pre = unescaped.slice(Math.max(0, blockMatch.index - 1400), blockMatch.index);
+
+  // Extract rank label from the queue card header right before the season history block
+  const strongs = [
+    ...pre.matchAll(
+      /"children":"(Iron|Bronze|Silver|Gold|Platinum|Emerald|Diamond|Master|Grandmaster|Challenger|Unranked)(?:\s+[1-4I]+)?"/gi
+    ),
+  ].map((m) => normalizeRank(m[1]));
+
+  const lastStrong = strongs[strongs.length - 1] ?? null;
+  if (lastStrong) {
+    if (current === "UNRANKED") {
+      current = lastStrong;
+    }
+    currentSeasonTop = higherRank(currentSeasonTop, lastStrong);
+  }
+
+  // Build allowed year window (peakYears === 0 => all-time)
+  const nowYear = new Date().getFullYear();
+  const minYear = peakYears > 0 ? nowYear - peakYears : 0;
+
+  let windowPeak: PlayerRank = currentSeasonTop;
+  let allTimePeak: PlayerRank = currentSeasonTop;
+
+  for (const m of blockMatch[1].matchAll(
+    /"season":"([^"]+)","rank_entries":\{"high_rank_info":\{"tier":"([^"]*)","value":"([^"]*)"[^}]*\},"rank_info":\{"tier":"([^"]*)","value":"([^"]*)"/g
+  )) {
+    const seasonLabel = m[1].trim();
+    const highVal = normalizeRank(m[3]) ?? normalizeRank(m[2]);
+    const endVal = normalizeRank(m[5]) ?? normalizeRank(m[4]);
+    const seasonBest = higherRank(highVal ?? "UNRANKED", endVal);
+
+    if (seasonBest !== "UNRANKED") {
+      allTimePeak = higherRank(allTimePeak, seasonBest);
+      if (peakYears === 0) {
+        windowPeak = higherRank(windowPeak, seasonBest);
+      } else {
+        const yearMatch = seasonLabel.match(/20\d{2}/);
+        if (yearMatch && Number(yearMatch[0]) >= minYear) {
+          windowPeak = higherRank(windowPeak, seasonBest);
+        }
+      }
+    }
+  }
+
+  const finalPeak = windowPeak !== "UNRANKED" ? windowPeak : allTimePeak;
+  const peak: PlayerRank | null =
+    finalPeak !== "UNRANKED" && finalPeak !== current ? finalPeak : null;
+
+  return { current, peak };
+}
+
 async function fetchOpggForRegion(
   gameName: string,
   tagLine: string,
-  region: string
+  region: string,
+  peakYears: number
 ): Promise<OpggLookupResult | null> {
   const slug = encodeURIComponent(`${gameName}-${tagLine}`);
   const profileUrl = `https://op.gg/lol/summoners/${region}/${slug}`;
@@ -75,7 +149,6 @@ async function fetchOpggForRegion(
     const html = await res.text();
     if (!html || html.length < 5000) return null;
 
-    // Check if summoner actually exists on this region
     const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
     const title = titleMatch?.[1] ?? "";
     if (
@@ -89,76 +162,49 @@ async function fetchOpggForRegion(
 
     const unescaped = html.replace(/\\"/g, '"');
 
-    // 1) Current rank (highest of SoloQ & FlexQ)
-    let currentRank: PlayerRank = "UNRANKED";
-
-    // From OP.GG SEO/structured summary ("current SOLORANKED rank is diamond 3", etc.)
+    // Parse SEO current rank hints per queue
+    let seoSolo: PlayerRank | null = null;
+    let seoFlex: PlayerRank | null = null;
     for (const m of unescaped.matchAll(
       /current\s+(SOLORANKED|FLEXRANKED)\s+rank\s+is\s+([a-z]+)/gi
     )) {
       const r = normalizeRank(m[2]);
-      if (r) currentRank = higherRank(currentRank, r);
+      if (!r) continue;
+      if (m[1].toUpperCase() === "SOLORANKED") seoSolo = r;
+      if (m[1].toUpperCase() === "FLEXRANKED") seoFlex = r;
     }
 
-    // Also check current season "Top tier" badges rendered right before season history blocks
-    let currentSeasonPeak: PlayerRank = currentRank;
-    for (const m of unescaped.matchAll(
-      /"children":"(Iron|Bronze|Silver|Gold|Platinum|Emerald|Diamond|Master|Grandmaster|Challenger)(?:\s+[1-4I]+)?"\}\],\["\$","span",null,\{"className":"text-xs text-gray-500","children":\["\d+"," LP"\]\}\]\]\}\]\},\["\$","span",null,\{"className":"[^"]*","children":"Top tier"\}/gi
-    )) {
-      const r = normalizeRank(m[1]);
-      if (r) currentSeasonPeak = higherRank(currentSeasonPeak, r);
-    }
+    // OP.GG renders 2 season history blocks: [0] = Solo/Duo, [1] = Flex
+    const blocks = [...unescaped.matchAll(/"data":(\[\{"season":[^\]]+\}\])/g)];
 
-    // 2) Historical season peaks (last 2 years = current year, year-1, year-2; fallback to all-time)
-    const nowYear = new Date().getFullYear();
-    const recentYears = new Set([
-      String(nowYear),
-      String(nowYear - 1),
-      String(nowYear - 2),
-      // Also include 2024/2025/2026 explicitly for current tournament window
-      "2024",
-      "2025",
-      "2026",
-    ]);
+    const solo = extractQueueBlock(unescaped, blocks[0], seoSolo, peakYears);
+    const flex = extractQueueBlock(unescaped, blocks[1], seoFlex, peakYears);
 
-    let recentPeak: PlayerRank = currentSeasonPeak;
-    let allTimePeak: PlayerRank = currentSeasonPeak;
+    const flexRank: PlayerRank | null =
+      flex.current !== "UNRANKED" ? flex.current : null;
+    const flexPeakRank: PlayerRank | null = flex.peak;
 
-    const seasonMatches = unescaped.matchAll(
-      /\{"season":"([^"]+)","rank_entries":\{"high_rank_info":\{"tier":"([^"]*)","value":"([^"]*)"[^}]*\},"rank_info":\{"tier":"([^"]*)","value":"([^"]*)"/g
+    const parts = [region.toUpperCase()];
+    parts.push(
+      solo.peak ? `Solo: ${solo.current} (Peak ${solo.peak})` : `Solo: ${solo.current}`
     );
-
-    for (const m of seasonMatches) {
-      const seasonLabel = m[1].trim();
-      const highVal = normalizeRank(m[3]) ?? normalizeRank(m[2]);
-      const endVal = normalizeRank(m[5]) ?? normalizeRank(m[4]);
-      const seasonBest = higherRank(highVal ?? "UNRANKED", endVal);
-
-      if (seasonBest !== "UNRANKED") {
-        allTimePeak = higherRank(allTimePeak, seasonBest);
-        const yearMatch = seasonLabel.match(/20\d{2}/);
-        if (yearMatch && recentYears.has(yearMatch[0])) {
-          recentPeak = higherRank(recentPeak, seasonBest);
-        }
-      }
+    if (flexRank || flexPeakRank) {
+      parts.push(
+        flexPeakRank
+          ? `Flex: ${flexRank ?? "UNRANKED"} (Peak ${flexPeakRank})`
+          : `Flex: ${flexRank}`
+      );
     }
-
-    const finalPeak = recentPeak !== "UNRANKED" ? recentPeak : allTimePeak;
-    const peakRank: PlayerRank | null =
-      finalPeak !== "UNRANKED" && finalPeak !== currentRank ? finalPeak : null;
-
-    const details =
-      peakRank
-        ? `${region.toUpperCase()} • Akt: ${currentRank} • Peak: ${peakRank}`
-        : `${region.toUpperCase()} • Akt: ${currentRank}`;
 
     return {
       found: true,
       profile_url: res.url || profileUrl,
       region,
-      rank: currentRank,
-      peak_rank: peakRank,
-      details,
+      rank: solo.current,
+      peak_rank: solo.peak,
+      flex_rank: flexRank,
+      flex_peak_rank: flexPeakRank,
+      details: parts.join(" • "),
     };
   } catch {
     return null;
@@ -169,13 +215,17 @@ async function fetchOpggForRegion(
 
 export async function lookupPlayerOnOpgg(
   riotId: string,
-  preferredRegion?: string
+  preferredRegion?: string,
+  peakYears = 2
 ): Promise<OpggLookupResult | null> {
   const defaultRegion = (preferredRegion || "eune").toLowerCase();
   const fallbackTag = defaultRegion === "euw" ? "EUW" : "EUNE";
   const parsed = parseRiotId(riotId, fallbackTag);
   if (!parsed) return null;
 
+  const safeYears = Number.isFinite(peakYears)
+    ? Math.max(0, Math.round(peakYears))
+    : 2;
   const regionsToTry =
     defaultRegion === "euw" ? ["euw", "eune"] : ["eune", "euw"];
 
@@ -183,7 +233,8 @@ export async function lookupPlayerOnOpgg(
     const result = await fetchOpggForRegion(
       parsed.gameName,
       parsed.tagLine,
-      region
+      region,
+      safeYears
     );
     if (result) return result;
   }

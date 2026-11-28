@@ -42,6 +42,22 @@ export async function POST(request: NextRequest) {
       peakRank = body.peak_rank as PlayerRank;
     }
 
+    let flexRank: PlayerRank | null = null;
+    if (body?.flex_rank !== undefined && body?.flex_rank !== null && body?.flex_rank !== "") {
+      if (typeof body.flex_rank !== "string" || !VALID_RANKS.has(body.flex_rank)) {
+        return NextResponse.json({ error: "Neplatný Flex rank hráče." }, { status: 400 });
+      }
+      flexRank = body.flex_rank as PlayerRank;
+    }
+
+    let flexPeakRank: PlayerRank | null = null;
+    if (body?.flex_peak_rank !== undefined && body?.flex_peak_rank !== null && body?.flex_peak_rank !== "") {
+      if (typeof body.flex_peak_rank !== "string" || !VALID_RANKS.has(body.flex_peak_rank)) {
+        return NextResponse.json({ error: "Neplatný Flex peak rank hráče." }, { status: 400 });
+      }
+      flexPeakRank = body.flex_peak_rank as PlayerRank;
+    }
+
     const customPoints =
       body?.custom_points === null || body?.custom_points === "" || body?.custom_points === undefined
         ? null
@@ -53,6 +69,8 @@ export async function POST(request: NextRequest) {
       role: role as PlayerRole,
       rank: rank as PlayerRank,
       peak_rank: peakRank,
+      flex_rank: flexRank,
+      flex_peak_rank: flexPeakRank,
       profile_url: sanitizeProfileUrl(body?.profile_url),
       custom_points: Number.isFinite(customPoints) ? customPoints : null,
     });

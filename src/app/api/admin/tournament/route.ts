@@ -68,6 +68,14 @@ export async function PATCH(request: NextRequest) {
         typeof body?.elo_current_weight === "number"
           ? body.elo_current_weight
           : undefined,
+      elo_peak_years:
+        typeof body?.elo_peak_years === "number"
+          ? body.elo_peak_years
+          : undefined,
+      elo_flex_weight:
+        typeof body?.elo_flex_weight === "number"
+          ? body.elo_flex_weight
+          : undefined,
       rank_points:
         body?.rank_points && typeof body.rank_points === "object"
           ? body.rank_points
