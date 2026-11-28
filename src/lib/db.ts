@@ -256,7 +256,7 @@ const DEFAULT_PAGES: Omit<CustomPage, "updated_at">[] = [
 
 ## Základní přehled
 
-| Položka | Informace |
+| | |
 |---|---|
 | **Předběžný termín** | **Neděle 27. 12. 2026** *(zatím vede, finálně se ještě potvrdí)* |
 | **Čas hraní** | **cca 13:00 – 20:00** *(maximálně)* |
@@ -437,8 +437,8 @@ Během turnaje může pořadatel stanovit další jednání, která budou považ
 
 const RULES_MIGRATION_ID = "rules_update_2026_v2";
 const RULES_MIGRATION_CUTOFF_ISO = "2026-11-28T12:00:00.000Z";
-const INFO_MIGRATION_ID = "info_update_2026_v1";
-const INFO_MIGRATION_CUTOFF_ISO = "2026-11-28T17:05:00.000Z";
+const INFO_MIGRATION_ID = "info_update_2026_v2";
+const INFO_MIGRATION_CUTOFF_ISO = "2026-11-28T17:15:00.000Z";
 
 function ensureDefaultPages(db: DatabaseSync) {
   const now = new Date().toISOString();

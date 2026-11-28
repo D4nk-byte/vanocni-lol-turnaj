@@ -202,6 +202,8 @@ export function RichContent({ content, settings }: RichContentProps) {
         i++;
       }
 
+      const hasHeaderText = headers.some((h) => h.trim().length > 0);
+
       blocks.push(
         <div
           key={`tbl-${i}`}
@@ -210,24 +212,26 @@ export function RichContent({ content, settings }: RichContentProps) {
           <div className="h-0.5 w-full bg-gradient-to-r from-sky-400 via-[#C89B3C] to-rose-500" />
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#C89B3C]/25 bg-slate-900/90 text-xs font-bold tracking-wider text-[#F0E6D2] uppercase">
-                  {headers.map((h, hIdx) => (
-                    <th
-                      key={hIdx}
-                      className={`px-4 py-3 ${
-                        alignments[hIdx] === "right"
-                          ? "text-right"
-                          : alignments[hIdx] === "center"
-                          ? "text-center"
-                          : "text-left"
-                      }`}
-                    >
-                      {renderInline(h)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+              {hasHeaderText && (
+                <thead>
+                  <tr className="border-b border-[#C89B3C]/25 bg-slate-900/90 text-xs font-bold tracking-wider text-[#F0E6D2] uppercase">
+                    {headers.map((h, hIdx) => (
+                      <th
+                        key={hIdx}
+                        className={`px-4 py-3 ${
+                          alignments[hIdx] === "right"
+                            ? "text-right"
+                            : alignments[hIdx] === "center"
+                            ? "text-center"
+                            : "text-left"
+                        }`}
+                      >
+                        {renderInline(h)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
               <tbody className="divide-y divide-slate-800/80">
                 {bodyRows.map((row, rIdx) => {
                   const isBannedRow = row.some(
