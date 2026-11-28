@@ -305,6 +305,42 @@ export function PagesEditorSection({
                       </option>
                     ))}
                   </select>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        insertSnippet(e.target.value);
+                        e.target.value = "";
+                      }
+                    }}
+                    className="rounded-lg border border-sky-400/50 bg-sky-500/15 px-2 py-1 font-semibold text-sky-200 outline-none"
+                    title="Vloží živou hodnotu z aktuálního Elo nastavení (aktualizuje se automaticky)"
+                  >
+                    <option value="" className="bg-slate-900 text-slate-300">
+                      + Živá hodnota...
+                    </option>
+                    <option value="[limit]" className="bg-slate-900 text-white">
+                      [limit] – Max. limit týmu ({settings.elo_max_threshold} b.)
+                    </option>
+                    <option value="[offrole]" className="bg-slate-900 text-white">
+                      [offrole] – Offrole hranice ({settings.elo_offrole_threshold} b.)
+                    </option>
+                    <option value="[vaha_aktualni]" className="bg-slate-900 text-white">
+                      [vaha_aktualni] – Váha akt. ranku ({settings.elo_current_weight ?? 60} %)
+                    </option>
+                    <option value="[vaha_peak]" className="bg-slate-900 text-white">
+                      [vaha_peak] – Váha peaku ({100 - (settings.elo_current_weight ?? 60)} %)
+                    </option>
+                    <option value="[peak_roky]" className="bg-slate-900 text-white">
+                      [peak_roky] – Peak zpětně ({settings.elo_peak_years ?? 2} r.)
+                    </option>
+                    <option value="[vaha_flex]" className="bg-slate-900 text-white">
+                      [vaha_flex] – Váha FlexQ ({settings.elo_flex_weight ?? 100} %)
+                    </option>
+                    <option value="[body:Diamond]" className="bg-slate-900 text-white">
+                      [body:Rank] – Body konkrétního ranku
+                    </option>
+                  </select>
                   <button
                     type="button"
                     onClick={() => insertSnippet("\n[bodovani]\n")}

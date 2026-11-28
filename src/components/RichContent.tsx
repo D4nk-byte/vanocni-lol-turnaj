@@ -17,7 +17,12 @@ interface RichContentProps {
   content: string;
   settings?: Pick<
     TournamentSettings,
-    "rank_points" | "elo_offrole_threshold" | "elo_max_threshold"
+    | "rank_points"
+    | "elo_offrole_threshold"
+    | "elo_max_threshold"
+    | "elo_current_weight"
+    | "elo_peak_years"
+    | "elo_flex_weight"
   >;
 }
 
@@ -25,8 +30,9 @@ interface RichContentProps {
  * Safe, pure-React renderer for structured admin-edited tournament content.
  * Supports: #, ##, ### headings, bullet lists (- / *), numbered lists (1.),
  * callout quotes (>), horizontal rules (---), **bold**, *italic*, [label](https://url),
- * inline rank badges [rank:Diamond], inline role icons [role:TOP], and
- * automatic redesigned Elo scoring table [bodovani].
+ * inline rank badges [rank:Diamond], inline role icons [role:TOP],
+ * live settings shortcodes ([limit], [offrole], [vaha_aktualni], [vaha_peak],
+ * [peak_roky], [vaha_flex], [body:Diamond]), and automatic Elo scoring table [bodovani].
  */
 export function RichContent({ content, settings }: RichContentProps) {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
@@ -226,7 +232,7 @@ export function RichContent({ content, settings }: RichContentProps) {
                             : "text-left"
                         }`}
                       >
-                        {renderInline(h)}
+                        {renderInline(h, settings)}
                       </th>
                     ))}
                   </tr>
@@ -266,7 +272,7 @@ export function RichContent({ content, settings }: RichContentProps) {
                                 Zákaz účasti
                               </span>
                             ) : (
-                              renderInline(cell)
+                              renderInline(cell, settings)
                             )}
                           </td>
                         );
@@ -289,7 +295,7 @@ export function RichContent({ content, settings }: RichContentProps) {
           key={`h3-${i}`}
           className="font-display mt-6 mb-2 text-base font-bold text-sky-200 sm:text-lg"
         >
-          {renderInline(trimmed.slice(4))}
+          {renderInline(trimmed.slice(4), settings)}
         </h3>
       );
       i++;
@@ -302,7 +308,7 @@ export function RichContent({ content, settings }: RichContentProps) {
           key={`h2-${i}`}
           className="font-display mt-7 mb-3 border-b border-[#C89B3C]/25 pb-1.5 text-lg font-bold tracking-wide text-[#F0E6D2] sm:text-xl"
         >
-          {renderInline(trimmed.slice(3))}
+          {renderInline(trimmed.slice(3), settings)}
         </h2>
       );
       i++;
@@ -315,7 +321,7 @@ export function RichContent({ content, settings }: RichContentProps) {
           key={`h1-${i}`}
           className="font-display hextech-gold-text mt-7 mb-3 text-xl font-extrabold tracking-wide sm:text-2xl"
         >
-          {renderInline(trimmed.slice(2))}
+          {renderInline(trimmed.slice(2), settings)}
         </h2>
       );
       i++;
@@ -336,7 +342,7 @@ export function RichContent({ content, settings }: RichContentProps) {
         >
           {quoteLines.map((ql, idx) => (
             <p key={idx} className={idx > 0 ? "mt-1.5" : ""}>
-              {renderInline(ql)}
+              {renderInline(ql, settings)}
             </p>
           ))}
         </blockquote>
@@ -357,7 +363,7 @@ export function RichContent({ content, settings }: RichContentProps) {
           className="my-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-200 marker:text-[#C89B3C]"
         >
           {items.map((item, idx) => (
-            <li key={idx}>{renderInline(item)}</li>
+            <li key={idx}>{renderInline(item, settings)}</li>
           ))}
         </ul>
       );
@@ -377,7 +383,7 @@ export function RichContent({ content, settings }: RichContentProps) {
           className="my-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-200 marker:font-bold marker:text-[#C89B3C]"
         >
           {items.map((item, idx) => (
-            <li key={idx}>{renderInline(item)}</li>
+            <li key={idx}>{renderInline(item, settings)}</li>
           ))}
         </ol>
       );
@@ -408,7 +414,7 @@ export function RichContent({ content, settings }: RichContentProps) {
         {paraLines.map((pl, idx) => (
           <React.Fragment key={idx}>
             {idx > 0 && <br />}
-            {renderInline(pl)}
+            {renderInline(pl, settings)}
           </React.Fragment>
         ))}
       </p>
@@ -418,7 +424,59 @@ export function RichContent({ content, settings }: RichContentProps) {
   return <div className="space-y-1">{blocks}</div>;
 }
 
-function renderInline(text: string): React.ReactNode[] {
+function resolveDynamicVars(
+  text: string,
+  settings?: RichContentProps["settings"]
+): string {
+  const rp = settings?.rank_points ?? DEFAULT_RANK_POINTS;
+  const offrole = settings?.elo_offrole_threshold ?? 25;
+  const max = settings?.elo_max_threshold ?? 28;
+  const safeOffrole = Math.min(offrole, max);
+  const safeMax = Math.max(offrole, max);
+  const currentWeight = settings?.elo_current_weight ?? 60;
+  const peakWeight = Math.max(0, 100 - currentWeight);
+  const peakYears = settings?.elo_peak_years ?? 2;
+  const flexWeight = settings?.elo_flex_weight ?? 100;
+
+  return text.replace(
+    /\[(limit|elo_max|offrole|elo_offrole|vaha_aktualni|vaha_peak|peak_roky|vaha_flex|body:([a-zA-Z]+))\]/gi,
+    (full, key: string, rankArg?: string) => {
+      const lower = key.toLowerCase();
+      if (lower === "limit" || lower === "elo_max") {
+        return formatPoints(safeMax);
+      }
+      if (lower === "offrole" || lower === "elo_offrole") {
+        return formatPoints(safeOffrole);
+      }
+      if (lower === "vaha_aktualni") {
+        return `${Math.round(currentWeight)}`;
+      }
+      if (lower === "vaha_peak") {
+        return `${Math.round(peakWeight)}`;
+      }
+      if (lower === "peak_roky") {
+        return `${Math.round(peakYears)}`;
+      }
+      if (lower === "vaha_flex") {
+        return `${Math.round(flexWeight)}`;
+      }
+      if (rankArg) {
+        const rankKey = rankArg.toUpperCase() as PlayerRank;
+        if (VALID_RANK_SET.has(rankKey)) {
+          const pts = rp[rankKey] ?? DEFAULT_RANK_POINTS[rankKey];
+          return formatPoints(pts);
+        }
+      }
+      return full;
+    }
+  );
+}
+
+function renderInline(
+  rawText: string,
+  settings?: RichContentProps["settings"]
+): React.ReactNode[] {
+  const text = resolveDynamicVars(rawText, settings);
   // Tokenize [rank:Name], [role:Name], [label](https://url), **bold**, and *italic*
   const regex =
     /(\[rank:([a-zA-Z]+)\]|\[role:([a-zA-Z]+)\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*)/gi;
