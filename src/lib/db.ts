@@ -251,22 +251,47 @@ const DEFAULT_PAGES: Omit<CustomPage, "updated_at">[] = [
   {
     slug: "informace",
     title: "Informace o turnaji",
-    subtitle: "Harmonogram, formát, ceny a důležité aktuality pro všechny účastníky",
-    content: `## Základní přehled
-Vítejte na oficiálním portálu našeho **Vánočního turnaje v League of Legends**! Zde najdete všechny klíčové informace k průběhu akce a případné aktualizace od organizátorů.
+    subtitle: "Předběžný termín, formát, kapacita týmů, afterparty a kontakt na organizátora",
+    content: `> **Hledáme angažované týmy!** Aby se turnaj uskutečnil, je potřeba přihlásit **alespoň 4 týmy** — pokud máte chuť hrát, ozvěte se prosím co nejdříve.
 
-## Harmonogram
-- **17:30** – Check-in kapitánů na Discordu a potvrzení soupisek
-- **18:00** – Start 1. kola (Čtvrtfinále – BO1)
-- **19:30** – Semifinále (BO3)
-- **21:00** – Velké finále (BO3)
+## Základní přehled
 
-## Formát a server
-- **Server:** EUNE
-- **Mapa:** Summoner's Rift (5v5 Tournament Draft)
-- **Pavouk:** Single Elimination
+| Položka | Informace |
+|---|---|
+| **Předběžný termín** | **Neděle 27. 12. 2026** *(zatím vede, finálně se ještě potvrdí)* |
+| **Čas hraní** | **cca 13:00 – 20:00** *(maximálně)* |
+| **Počet zápasů** | **Maximálně 7 zápasů** na tým |
+| **Počet týmů** | **Minimálně 4 týmy**, maximálně **8 týmů** |
+| **Startovné** | *Bude upřesněno* *(zvažuje se navýšení oproti minulým ročníkům)* |
+| **Afterparty** | Jako vždy po turnaji **U Supa** |
 
-> Veškeré důležité změny a oznámení budou průběžně doplňovány přímo na tuto stránku.`,
+---
+
+## Formát a harmonogram
+
+- **Herní čas:** Hraje se přibližně od **13:00 do 20:00** (maximálně), abychom stihli vše v rozumném tempu.
+- **Maximálně 7 zápasů:** Turnaj je koncipován stejně jako každý rok tak, aby každý tým odehrál **maximálně 7 zápasů**.
+- **Minimální účast:** Aby se turnaj vůbec uskutečnil, potřebujeme **alespoň 4 týmy** — prosíme zájemce, aby se ozývali včas.
+- **Maximální kapacita (cap):** Maximálně **8 týmů** — pro 9 nebo 10 týmů prakticky nejde vymyslet dostatečně rychlý a zároveň spravedlivý formát.
+
+---
+
+## Termín a startovné
+
+- **Datum turnaje:** V tuto chvíli vyhrává **neděle 27. 12. 2026**, která vychází jako nejlepší termín. Finální potvrzení ještě proběhne podle domluvy.
+- **Startovné:** Zvažuje se navýšení startovného, přesná částka bude upřesněna po domluvě se všemi účastníky.
+
+---
+
+## Afterparty
+
+- Po skončení turnaje (po **20:00**) proběhne jako každý rok tradiční **afterparty U Supa**! Počítejte s tím rovnou do večerních plánů.
+
+---
+
+## Přihlášky a dotazy
+
+> Veškeré otázky k turnaji, přihlášky týmů i případné nejasnosti pište přímo do DM **Magičovi** na Discordu: **ustinadlabem**.`,
   },
   {
     slug: "pravidla",
@@ -412,6 +437,8 @@ Během turnaje může pořadatel stanovit další jednání, která budou považ
 
 const RULES_MIGRATION_ID = "rules_update_2026_v2";
 const RULES_MIGRATION_CUTOFF_ISO = "2026-11-28T12:00:00.000Z";
+const INFO_MIGRATION_ID = "info_update_2026_v1";
+const INFO_MIGRATION_CUTOFF_ISO = "2026-11-28T17:05:00.000Z";
 
 function ensureDefaultPages(db: DatabaseSync) {
   const now = new Date().toISOString();
@@ -423,41 +450,68 @@ function ensureDefaultPages(db: DatabaseSync) {
     stmt.run(p.slug, p.title, p.subtitle, p.content, now);
   }
   applyOneTimeRulesMigration(db);
+  applyOneTimeInfoMigration(db);
 }
 
-function applyOneTimeRulesMigration(db: DatabaseSync, forceCheckTimestamp = false): boolean {
+function applyOneTimePageMigration(
+  db: DatabaseSync,
+  slug: string,
+  migrationId: string,
+  cutoffIso: string,
+  forceCheckTimestamp = false
+): boolean {
   const already = db
     .prepare("SELECT id FROM schema_migrations WHERE id = ?")
-    .get(RULES_MIGRATION_ID);
+    .get(migrationId);
 
   if (already && !forceCheckTimestamp) return false;
 
-  const rulesDefault = DEFAULT_PAGES.find((p) => p.slug === "pravidla");
-  if (!rulesDefault) return false;
+  const pageDefault = DEFAULT_PAGES.find((p) => p.slug === slug);
+  if (!pageDefault) return false;
 
   const existing = db
-    .prepare("SELECT updated_at FROM pages WHERE slug = 'pravidla'")
-    .get() as { updated_at?: string } | undefined;
+    .prepare("SELECT updated_at FROM pages WHERE slug = ?")
+    .get(slug) as { updated_at?: string } | undefined;
 
   const now = new Date().toISOString();
 
-  // Only overwrite if the existing rules page predates this update (preserves any future admin edits)
-  if (!existing?.updated_at || existing.updated_at < RULES_MIGRATION_CUTOFF_ISO) {
+  // Only overwrite if the existing page predates this update (preserves any future admin edits)
+  if (!existing?.updated_at || existing.updated_at < cutoffIso) {
     db.prepare(
       `INSERT OR REPLACE INTO pages (slug, title, subtitle, content, updated_at)
-       VALUES ('pravidla', ?, ?, ?, ?)`
-    ).run(rulesDefault.title, rulesDefault.subtitle, rulesDefault.content, now);
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(slug, pageDefault.title, pageDefault.subtitle, pageDefault.content, now);
 
     db.prepare(
       `INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)`
-    ).run(RULES_MIGRATION_ID, now);
+    ).run(migrationId, now);
     return true;
   }
 
   db.prepare(
     `INSERT OR IGNORE INTO schema_migrations (id, applied_at) VALUES (?, ?)`
-  ).run(RULES_MIGRATION_ID, now);
+  ).run(migrationId, now);
   return false;
+}
+
+function applyOneTimeRulesMigration(db: DatabaseSync, forceCheckTimestamp = false): boolean {
+  return applyOneTimePageMigration(
+    db,
+    "pravidla",
+    RULES_MIGRATION_ID,
+    RULES_MIGRATION_CUTOFF_ISO,
+    forceCheckTimestamp
+  );
+}
+
+function applyOneTimeInfoMigration(db: DatabaseSync, forceCheckTimestamp = false): boolean {
+  return applyOneTimePageMigration(
+    db,
+    "informace",
+    INFO_MIGRATION_ID,
+    INFO_MIGRATION_CUTOFF_ISO,
+    forceCheckTimestamp
+  );
 }
 
 export function getDb(): DatabaseSync {
@@ -2092,8 +2146,9 @@ export async function ensureCloudHydrated(): Promise<void> {
         const snapshot = await fetchCloudSnapshot();
         if (snapshot && snapshot.settings) {
           importFullBackup(snapshot, true);
-          const migrated = applyOneTimeRulesMigration(getDb(), true);
-          if (migrated) {
+          const rulesMigrated = applyOneTimeRulesMigration(getDb(), true);
+          const infoMigrated = applyOneTimeInfoMigration(getDb(), true);
+          if (rulesMigrated || infoMigrated) {
             scheduleCloudSync();
           }
         }
