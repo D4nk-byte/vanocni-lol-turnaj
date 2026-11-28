@@ -71,10 +71,8 @@ export function TeamEloChart({
       ? "OFFROLE"
       : "OK";
 
-  const maxPlayerScale = Math.max(
-    12,
-    ...team.players.map((p) => getPlayerPoints(p, rankPoints, currentWeight))
-  );
+  // Fixed 0–12 b. scale for individual player bars (so extreme values like 999 on a SUB don't squash bars)
+  const maxPlayerScale = 12;
 
   const gaugeMax = Math.max(
     Math.ceil((safeMax * 1.28) / 2) * 2,
@@ -174,7 +172,8 @@ export function TeamEloChart({
         <div className="space-y-3">
           {activePlayers.map((player) => {
             const pts = getPlayerPoints(player, rankPoints, currentWeight);
-            const widthPct = Math.min(100, Math.max(4, (pts / maxPlayerScale) * 100));
+            const widthPct =
+              pts <= 0 ? 0 : Math.min(100, Math.max(3, (pts / maxPlayerScale) * 100));
             const rankMeta = RANK_MAP[player.rank] ?? RANK_MAP.UNRANKED;
             const peakMeta = player.peak_rank ? RANK_MAP[player.peak_rank] : null;
             const isCustom =
