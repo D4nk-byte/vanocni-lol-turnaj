@@ -12,6 +12,7 @@ import {
   Settings,
   Shield,
   Swords,
+  Terminal,
   Tv,
   Type,
   Users,
@@ -27,6 +28,7 @@ import { EloBalanceSection } from "./EloBalanceSection";
 import { PageTextEditorSection } from "./PageTextEditorSection";
 import { PagesEditorSection } from "./PagesEditorSection";
 import { StreamersManagerSection } from "./StreamersManagerSection";
+import { AdminConsoleSection } from "./AdminConsoleSection";
 
 interface AdminPortalProps {
   initialAuthenticated: boolean;
@@ -41,7 +43,8 @@ type AdminTab =
   | "elo"
   | "texts"
   | "pages"
-  | "streamers";
+  | "streamers"
+  | "console";
 
 export function AdminPortal({
   initialAuthenticated,
@@ -349,6 +352,19 @@ export function AdminPortal({
             <Tv className="h-4 w-4" />
             <span>8. Streameři ({data.streamers?.length ?? 0})</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("console")}
+            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:flex-none ${
+              activeTab === "console"
+                ? "bg-gradient-to-r from-[#C89B3C] to-amber-500 text-slate-950 shadow"
+                : "text-slate-300 hover:bg-slate-900/70 hover:text-white"
+            }`}
+          >
+            <Terminal className="h-4 w-4" />
+            <span>9. Konzole</span>
+          </button>
         </nav>
 
         {/* Active section */}
@@ -420,6 +436,13 @@ export function AdminPortal({
           {activeTab === "streamers" && (
             <StreamersManagerSection
               streamers={data.streamers ?? []}
+              onReload={loadAdminData}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === "console" && (
+            <AdminConsoleSection
               onReload={loadAdminData}
               showToast={showToast}
             />
