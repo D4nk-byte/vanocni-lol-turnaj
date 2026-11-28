@@ -267,148 +267,144 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
             return (
               <div
                 key={slot.role}
-                className="rounded-2xl border border-slate-800/90 bg-slate-950/60 p-3.5 transition hover:border-[#C89B3C]/40"
+                className="rounded-2xl border border-slate-800/90 bg-slate-950/60 p-4 transition hover:border-[#C89B3C]/40"
               >
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  {/* Role + Riot ID + OP.GG button */}
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 sm:flex-nowrap">
-                    <div className="flex w-24 shrink-0 items-center gap-2 rounded-lg border border-[#C89B3C]/30 bg-slate-900/90 px-2.5 py-1.5">
-                      <RoleIcon role={slot.role} className="h-4 w-4 shrink-0" />
-                      <span className="text-xs font-bold text-[#F0E6D2]">
-                        {ROLE_LABELS[slot.role]}
-                      </span>
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={slot.riot_id}
-                        onChange={(e) =>
-                          updateSlot(idx, { riot_id: e.target.value })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            void lookupSlot(idx);
-                          }
-                        }}
-                        placeholder="Riot ID (např. Nick#EUNE)"
-                        className="w-full min-w-[140px] rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-white outline-none focus:border-[#C89B3C]"
-                      />
-                      <button
-                        type="button"
-                        disabled={
-                          slot.lookupStatus === "loading" || !slot.riot_id.trim()
-                        }
-                        onClick={() => lookupSlot(idx)}
-                        title="Načíst aktuální a peak rank z OP.GG"
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#C89B3C]/50 bg-[#C89B3C]/15 px-2.5 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-[#C89B3C]/25 disabled:opacity-45"
-                      >
-                        {slot.lookupStatus === "loading" ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Sparkles className="h-3.5 w-3.5" />
-                        )}
-                        <span>OP.GG</span>
-                      </button>
-
-                      {slot.profile_url && (
-                        <a
-                          href={slot.profile_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Otevřít profil na OP.GG"
-                          className="inline-flex shrink-0 items-center rounded-lg border border-sky-400/40 bg-sky-500/10 p-1.5 text-sky-300 transition hover:bg-sky-500/20"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Rank dropdowns + Points */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <select
-                        aria-label={`${ROLE_LABELS[slot.role]} Solo/Duo aktuální rank`}
-                        value={slot.rank}
-                        onChange={(e) =>
-                          updateSlot(idx, { rank: e.target.value as PlayerRank })
-                        }
-                        className="rounded-lg border border-sky-500/40 bg-slate-900 px-2 py-1 text-xs font-semibold text-sky-200 outline-none focus:border-sky-400"
-                      >
-                        {PLAYER_RANKS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            Solo: {r.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        aria-label={`${ROLE_LABELS[slot.role]} Solo/Duo peak rank`}
-                        value={slot.peak_rank ?? ""}
-                        onChange={(e) =>
-                          updateSlot(idx, {
-                            peak_rank: e.target.value
-                              ? (e.target.value as PlayerRank)
-                              : null,
-                          })
-                        }
-                        className="rounded-lg border border-purple-500/40 bg-slate-900 px-2 py-1 text-xs font-semibold text-purple-200 outline-none focus:border-purple-400"
-                      >
-                        <option value="">S-Peak: stejný</option>
-                        {PLAYER_RANKS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            S-Peak: {r.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        aria-label={`${ROLE_LABELS[slot.role]} Flex aktuální rank`}
-                        value={slot.flex_rank ?? ""}
-                        onChange={(e) =>
-                          updateSlot(idx, {
-                            flex_rank: e.target.value
-                              ? (e.target.value as PlayerRank)
-                              : null,
-                          })
-                        }
-                        className="rounded-lg border border-emerald-500/40 bg-slate-900 px-2 py-1 text-xs font-semibold text-emerald-200 outline-none focus:border-emerald-400"
-                      >
-                        <option value="">Flex: žádný</option>
-                        {PLAYER_RANKS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            Flex: {r.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      <select
-                        aria-label={`${ROLE_LABELS[slot.role]} Flex peak rank`}
-                        value={slot.flex_peak_rank ?? ""}
-                        onChange={(e) =>
-                          updateSlot(idx, {
-                            flex_peak_rank: e.target.value
-                              ? (e.target.value as PlayerRank)
-                              : null,
-                          })
-                        }
-                        className="rounded-lg border border-teal-500/40 bg-slate-900 px-2 py-1 text-xs font-semibold text-teal-200 outline-none focus:border-teal-400"
-                      >
-                        <option value="">F-Peak: žádný</option>
-                        {PLAYER_RANKS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            F-Peak: {r.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <span className="min-w-[68px] shrink-0 rounded-lg border border-slate-700/80 bg-slate-900/95 px-2.5 py-1 text-right text-xs font-extrabold tabular-nums text-[#F0E6D2]">
-                      {formatPoints(pts)} b.
+                {/* Row 1: Role + Riot ID + OP.GG button + Points */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex w-24 shrink-0 items-center gap-2 rounded-lg border border-[#C89B3C]/30 bg-slate-900/90 px-2.5 py-1.5">
+                    <RoleIcon role={slot.role} className="h-4 w-4 shrink-0" />
+                    <span className="text-xs font-bold text-[#F0E6D2]">
+                      {ROLE_LABELS[slot.role]}
                     </span>
                   </div>
+
+                  <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={slot.riot_id}
+                      onChange={(e) =>
+                        updateSlot(idx, { riot_id: e.target.value })
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void lookupSlot(idx);
+                        }
+                      }}
+                      placeholder="Riot ID (např. Nick#EUNE)"
+                      className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-1.5 text-xs text-white outline-none focus:border-[#C89B3C]"
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        slot.lookupStatus === "loading" || !slot.riot_id.trim()
+                      }
+                      onClick={() => lookupSlot(idx)}
+                      title="Načíst aktuální a peak rank z OP.GG"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#C89B3C]/50 bg-[#C89B3C]/15 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-[#C89B3C]/25 disabled:opacity-45"
+                    >
+                      {slot.lookupStatus === "loading" ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      <span>OP.GG</span>
+                    </button>
+
+                    {slot.profile_url && (
+                      <a
+                        href={slot.profile_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Otevřít profil na OP.GG"
+                        className="inline-flex shrink-0 items-center rounded-lg border border-sky-400/40 bg-sky-500/10 p-1.5 text-sky-300 transition hover:bg-sky-500/20"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+
+                  <span className="min-w-[74px] shrink-0 rounded-lg border border-slate-700/80 bg-slate-900/95 px-3 py-1.5 text-right text-xs font-extrabold tabular-nums text-[#F0E6D2]">
+                    {formatPoints(pts)} b.
+                  </span>
+                </div>
+
+                {/* Row 2: 4 aligned Rank dropdowns (Solo, S-Peak, Flex, F-Peak) */}
+                <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <select
+                    aria-label={`${ROLE_LABELS[slot.role]} Solo/Duo aktuální rank`}
+                    value={slot.rank}
+                    onChange={(e) =>
+                      updateSlot(idx, { rank: e.target.value as PlayerRank })
+                    }
+                    className="w-full rounded-lg border border-sky-500/40 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-sky-200 outline-none focus:border-sky-400"
+                  >
+                    {PLAYER_RANKS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        Solo: {r.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label={`${ROLE_LABELS[slot.role]} Solo/Duo peak rank`}
+                    value={slot.peak_rank ?? ""}
+                    onChange={(e) =>
+                      updateSlot(idx, {
+                        peak_rank: e.target.value
+                          ? (e.target.value as PlayerRank)
+                          : null,
+                      })
+                    }
+                    className="w-full rounded-lg border border-purple-500/40 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-purple-200 outline-none focus:border-purple-400"
+                  >
+                    <option value="">S-Peak: stejný</option>
+                    {PLAYER_RANKS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        S-Peak: {r.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label={`${ROLE_LABELS[slot.role]} Flex aktuální rank`}
+                    value={slot.flex_rank ?? ""}
+                    onChange={(e) =>
+                      updateSlot(idx, {
+                        flex_rank: e.target.value
+                          ? (e.target.value as PlayerRank)
+                          : null,
+                      })
+                    }
+                    className="w-full rounded-lg border border-emerald-500/40 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 outline-none focus:border-emerald-400"
+                  >
+                    <option value="">Flex: žádný</option>
+                    {PLAYER_RANKS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        Flex: {r.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label={`${ROLE_LABELS[slot.role]} Flex peak rank`}
+                    value={slot.flex_peak_rank ?? ""}
+                    onChange={(e) =>
+                      updateSlot(idx, {
+                        flex_peak_rank: e.target.value
+                          ? (e.target.value as PlayerRank)
+                          : null,
+                      })
+                    }
+                    className="w-full rounded-lg border border-teal-500/40 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-teal-200 outline-none focus:border-teal-400"
+                  >
+                    <option value="">F-Peak: žádný</option>
+                    {PLAYER_RANKS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        F-Peak: {r.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* Lookup feedback if any */}
