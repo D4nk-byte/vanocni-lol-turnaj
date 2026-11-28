@@ -634,9 +634,11 @@ export function createSponsor(input: {
       now
     );
 
-  return db
+  const created = db
     .prepare("SELECT * FROM sponsors WHERE id = ?")
     .get(Number(result.lastInsertRowid)) as unknown as Sponsor;
+  scheduleCloudSync();
+  return created;
 }
 
 export function updateSponsor(
@@ -670,9 +672,11 @@ export function updateSponsor(
     id
   );
 
-  return db
+  const updated = db
     .prepare("SELECT * FROM sponsors WHERE id = ?")
     .get(id) as unknown as Sponsor;
+  scheduleCloudSync();
+  return updated;
 }
 
 export function deleteSponsor(id: number): boolean {
@@ -1053,6 +1057,7 @@ export function createTeam(input: {
   const team = db
     .prepare("SELECT * FROM teams WHERE id = ?")
     .get(Number(result.lastInsertRowid)) as unknown as Omit<Team, "players">;
+  scheduleCloudSync();
   return { ...team, players: [] };
 }
 
