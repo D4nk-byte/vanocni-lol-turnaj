@@ -253,7 +253,9 @@ export function getPlayerPoints(
 }
 
 export function formatPoints(value: number): string {
-  return value.toFixed(2).replace(".", ",");
+  const rounded = Math.round(value * 100) / 100;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  return normalized.toString().replace(".", ",");
 }
 
 export function getTeamEloStatus(
