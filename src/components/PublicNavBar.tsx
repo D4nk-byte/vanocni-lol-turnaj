@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { BookOpen, Info, Snowflake, Trophy } from "lucide-react";
+import { BookOpen, Calculator, Info, Snowflake, Trophy } from "lucide-react";
 
 interface PublicNavBarProps {
-  active: "home" | "informace" | "pravidla";
+  active: "home" | "informace" | "pravidla" | "team-checker";
   tournamentName: string;
 }
 
@@ -38,6 +38,13 @@ export function PublicNavBar({ active, tournamentName }: PublicNavBarProps) {
         <Link href="/pravidla" className={linkClass(active === "pravidla")}>
           <BookOpen className="h-4 w-4" />
           <span>Pravidla</span>
+        </Link>
+        <Link
+          href="/team-checker"
+          className={linkClass(active === "team-checker")}
+        >
+          <Calculator className="h-4 w-4" />
+          <span>Team Checker</span>
         </Link>
       </div>
     </nav>
