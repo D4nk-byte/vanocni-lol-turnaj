@@ -20,7 +20,11 @@ export default async function TeamCheckerPage() {
       <WinterSkinBackground />
 
       <main className="relative z-10 mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-        <PublicNavBar active="team-checker" tournamentName={settings.name} />
+        <PublicNavBar
+          active="team-checker"
+          tournamentName={settings.name}
+          texts={settings.custom_texts}
+        />
 
         {/* Page Header */}
         <header className="hextech-card animate-tab-enter relative mb-6 overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-8 sm:px-10">

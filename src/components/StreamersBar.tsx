@@ -1,8 +1,13 @@
 import { ExternalLink, Radio, Tv } from "lucide-react";
-import type { Streamer, StreamPlatform } from "@/lib/types";
+import type { PublicTextsMap, Streamer, StreamPlatform } from "@/lib/types";
+import { DEFAULT_PUBLIC_TEXTS } from "@/lib/constants";
+import { EditableText } from "./EditableText";
 
 interface StreamersBarProps {
   streamers: Streamer[];
+  texts?: PublicTextsMap;
+  editable?: boolean;
+  onChangeText?: (key: keyof PublicTextsMap, value: string) => void;
 }
 
 const PLATFORM_STYLE: Record<
@@ -31,7 +36,12 @@ const PLATFORM_STYLE: Record<
   },
 };
 
-export function StreamersBar({ streamers }: StreamersBarProps) {
+export function StreamersBar({
+  streamers,
+  texts = DEFAULT_PUBLIC_TEXTS,
+  editable = false,
+  onChangeText,
+}: StreamersBarProps) {
   if (!streamers || streamers.length === 0) return null;
 
   const liveStreamers = streamers.filter((s) => s.is_live);
@@ -45,16 +55,29 @@ export function StreamersBar({ streamers }: StreamersBarProps) {
             {liveStreamers.length > 0 ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/60 bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-rose-200 uppercase">
                 <Radio className="h-3.5 w-3.5 animate-pulse text-rose-400" />
-                Právě vysílají ({liveStreamers.length})
+                <EditableText
+                  value={texts.streamers_live_badge}
+                  editable={editable}
+                  onChange={(v) => onChangeText?.("streamers_live_badge", v)}
+                />{" "}
+                ({liveStreamers.length})
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/80 px-2.5 py-0.5 text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
                 <Tv className="h-3.5 w-3.5 text-sky-400" />
-                Streameři turnaje
+                <EditableText
+                  value={texts.streamers_offline_badge}
+                  editable={editable}
+                  onChange={(v) => onChangeText?.("streamers_offline_badge", v)}
+                />
               </span>
             )}
             <span className="text-xs text-slate-400">
-              Kliknutím přejdete přímo na vysílání
+              <EditableText
+                value={texts.streamers_hint}
+                editable={editable}
+                onChange={(v) => onChangeText?.("streamers_hint", v)}
+              />
             </span>
           </div>
         </div>
@@ -68,6 +91,7 @@ export function StreamersBar({ streamers }: StreamersBarProps) {
                 href={streamer.stream_url}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={editable ? (e) => e.preventDefault() : undefined}
                 className={`group flex items-center justify-between gap-3 rounded-xl border border-rose-500/45 bg-gradient-to-r from-rose-500/15 via-slate-900/85 to-slate-900/85 p-3 transition hover:-translate-y-0.5 hover:shadow-[0_0_20px_-6px_rgba(244,63,94,0.55)] ${pStyle.ringClass}`}
               >
                 <div className="flex min-w-0 items-center gap-3">
@@ -107,7 +131,11 @@ export function StreamersBar({ streamers }: StreamersBarProps) {
                 </div>
 
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-500/20 px-2.5 py-1.5 text-xs font-bold text-rose-200 transition group-hover:bg-rose-500 group-hover:text-white">
-                  <span>Sledovat</span>
+                  <EditableText
+                    value={texts.streamers_watch_cta}
+                    editable={editable}
+                    onChange={(v) => onChangeText?.("streamers_watch_cta", v)}
+                  />
                   <ExternalLink className="h-3.5 w-3.5" />
                 </span>
               </a>

@@ -7,6 +7,7 @@ interface EditableTextProps {
   editable?: boolean;
   onChange?: (next: string) => void;
   multiline?: boolean;
+  placeholder?: string;
   className?: string;
 }
 
@@ -15,6 +16,7 @@ export function EditableText({
   editable = false,
   onChange,
   multiline = false,
+  placeholder,
   className = "",
 }: EditableTextProps) {
   const [editing, setEditing] = useState(false);
@@ -52,6 +54,7 @@ export function EditableText({
           }}
           value={draft}
           rows={2}
+          placeholder={placeholder}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onClick={(e) => e.stopPropagation()}
@@ -74,6 +77,7 @@ export function EditableText({
         }}
         type="text"
         value={draft}
+        placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onClick={(e) => e.stopPropagation()}
@@ -115,7 +119,13 @@ export function EditableText({
       }}
       className={`cursor-text rounded px-1 -mx-1 outline-1 outline-dashed outline-amber-400/45 transition hover:bg-amber-500/20 hover:outline-amber-300 ${className}`}
     >
-      {value || "\u00A0"}
+      {value ? (
+        value
+      ) : placeholder ? (
+        <span className="italic opacity-65">{placeholder}</span>
+      ) : (
+        "\u00A0"
+      )}
     </span>
   );
 }

@@ -123,13 +123,22 @@ export function BracketView({
             matches={groupMatches}
             teams={teams}
             onSelectTeam={onSelectTeam}
+            heading={texts.bracket_standings_heading}
+            editable={editable}
+            onChangeHeading={(v) =>
+              onChangeText?.("bracket_standings_heading", v)
+            }
           />
           <BracketTreeSection
-            title="Zápasy skupinové fáze"
+            title={texts.bracket_group_matches_heading}
+            titleKey="bracket_group_matches_heading"
             accent="text-sky-300"
             matches={groupMatches}
             teamMap={teamMap}
             onSelectTeam={onSelectTeam}
+            scheduleHeading={texts.bracket_schedule_heading}
+            editable={editable}
+            onChangeText={onChangeText}
           />
         </div>
       )}
@@ -137,33 +146,45 @@ export function BracketView({
       {/* Upper Bracket (or Single Elimination Tree) */}
       {mainTreeMatches.length > 0 && (
         <BracketTreeSection
-          title={hasLower ? "Horní pavouk (Upper Bracket)" : undefined}
+          title={hasLower ? texts.bracket_upper_heading : undefined}
+          titleKey={hasLower ? "bracket_upper_heading" : undefined}
           accent="text-[#F0E6D2]"
           matches={mainTreeMatches}
           teamMap={teamMap}
           onSelectTeam={onSelectTeam}
+          scheduleHeading={texts.bracket_schedule_heading}
+          editable={editable}
+          onChangeText={onChangeText}
         />
       )}
 
       {/* Lower Bracket (Double Elimination) */}
       {hasLower && (
         <BracketTreeSection
-          title="Dolní pavouk (Lower Bracket)"
+          title={texts.bracket_lower_heading}
+          titleKey="bracket_lower_heading"
           accent="text-amber-300"
           matches={lowerMatches}
           teamMap={teamMap}
           onSelectTeam={onSelectTeam}
+          scheduleHeading={texts.bracket_schedule_heading}
+          editable={editable}
+          onChangeText={onChangeText}
         />
       )}
 
       {/* Separate Grand Final Card when Double Elimination */}
       {hasLower && finalMatches.length > 0 && (
         <BracketTreeSection
-          title="Grand Finále"
+          title={texts.bracket_grand_final_heading}
+          titleKey="bracket_grand_final_heading"
           accent="text-[#C89B3C]"
           matches={finalMatches}
           teamMap={teamMap}
           onSelectTeam={onSelectTeam}
+          scheduleHeading={texts.bracket_schedule_heading}
+          editable={editable}
+          onChangeText={onChangeText}
         />
       )}
     </div>
@@ -174,10 +195,16 @@ function GroupStandingsTable({
   matches,
   teams,
   onSelectTeam,
+  heading,
+  editable,
+  onChangeHeading,
 }: {
   matches: Match[];
   teams: Team[];
   onSelectTeam: (team: Team) => void;
+  heading: string;
+  editable: boolean;
+  onChangeHeading: (value: string) => void;
 }) {
   const stats = new Map<
     number,
@@ -236,7 +263,11 @@ function GroupStandingsTable({
       <div className="flex items-center gap-2 border-b border-slate-800/80 px-5 py-3.5">
         <Trophy className="h-4 w-4 text-[#C89B3C]" />
         <h3 className="font-display text-sm font-bold tracking-wider text-[#F0E6D2] uppercase">
-          Tabulka skupiny
+          <EditableText
+            value={heading}
+            editable={editable}
+            onChange={onChangeHeading}
+          />
         </h3>
       </div>
 
@@ -321,16 +352,24 @@ function getSlotPlaceholder(
 
 function BracketTreeSection({
   title,
+  titleKey,
   accent,
   matches,
   teamMap,
   onSelectTeam,
+  scheduleHeading,
+  editable,
+  onChangeText,
 }: {
   title?: string;
+  titleKey?: keyof PublicTextsMap;
   accent: string;
   matches: Match[];
   teamMap: Map<number, Team>;
   onSelectTeam: (team: Team) => void;
+  scheduleHeading: string;
+  editable: boolean;
+  onChangeText?: (key: keyof PublicTextsMap, value: string) => void;
 }) {
   const treeRef = useRef<HTMLDivElement | null>(null);
   const roundsMap = new Map<number, Match[]>();
@@ -349,7 +388,15 @@ function BracketTreeSection({
         <h3
           className={`font-display text-base font-bold tracking-wider uppercase ${accent}`}
         >
-          {title}
+          {titleKey ? (
+            <EditableText
+              value={title}
+              editable={editable}
+              onChange={(v) => onChangeText?.(titleKey, v)}
+            />
+          ) : (
+            title
+          )}
         </h3>
       )}
 
@@ -494,7 +541,11 @@ function BracketTreeSection({
       {/* Compact Match Schedule List underneath */}
       <div className="hextech-card overflow-hidden rounded-2xl border border-[#C89B3C]/25">
         <div className="border-b border-slate-800/80 px-5 py-3 text-xs font-bold tracking-wider text-sky-300/90 uppercase">
-          Přehledný rozpis všech zápasů
+          <EditableText
+            value={scheduleHeading}
+            editable={editable}
+            onChange={(v) => onChangeText?.("bracket_schedule_heading", v)}
+          />
         </div>
         <div className="divide-y divide-slate-800/70">
           {matches

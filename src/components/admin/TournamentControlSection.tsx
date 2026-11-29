@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Database,
   Download,
@@ -41,6 +41,11 @@ export function TournamentControlSection({
   const [switchingMode, setSwitchingMode] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [importing, setImporting] = useState(false);
+
+  useEffect(() => {
+    setName(settings.name);
+    setSubtitle(settings.subtitle);
+  }, [settings.name, settings.subtitle]);
 
   async function handleImportBackup(file: File) {
     if (

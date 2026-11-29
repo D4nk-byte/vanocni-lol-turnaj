@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, Lock, Radio, RotateCcw, Save, Sparkles, Type } from "lucide-react";
 import type {
   PublicTextsMap,
@@ -32,6 +32,21 @@ export function PageTextEditorSection({
   );
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!dirty) {
+      setTitle(data.settings.name);
+      setSubtitle(data.settings.subtitle);
+      setTexts({
+        ...DEFAULT_PUBLIC_TEXTS,
+        ...(data.settings.custom_texts ?? {}),
+      });
+    }
+  }, [data.settings, dirty]);
+
+  useEffect(() => {
+    setPreviewMode(data.settings.mode);
+  }, [data.settings.mode]);
 
   function handleChangeText(key: keyof PublicTextsMap, value: string) {
     setTexts((prev) => ({ ...prev, [key]: value }));
@@ -187,7 +202,13 @@ export function PageTextEditorSection({
         <div className="flex items-center justify-between border-b border-slate-800/90 bg-slate-950/80 px-4 py-2 text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
             <Eye className="h-3.5 w-3.5" />
-            Náhled veřejné stránky ({previewMode === "LIVE" ? "Mód LIVE" : "Mód Před turnajem"})
+            Náhled veřejné stránky (
+            {previewMode === "LIVE"
+              ? "Mód LIVE"
+              : previewMode === "LOCK_IN"
+              ? "Mód Lock-in"
+              : "Mód Před turnajem"}
+            )
           </span>
           <span>Klikněte na jakýkoliv text pro okamžitou úpravu</span>
         </div>

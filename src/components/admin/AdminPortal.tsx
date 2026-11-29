@@ -213,11 +213,15 @@ export function AdminPortal({
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase ${
                     data.settings.mode === "LIVE"
                       ? "border-rose-500/60 bg-rose-500/20 text-rose-200"
+                      : data.settings.mode === "LOCK_IN"
+                      ? "border-sky-400/60 bg-sky-500/20 text-sky-200"
                       : "border-[#C89B3C]/60 bg-[#C89B3C]/15 text-amber-200"
                   }`}
                 >
                   {data.settings.mode === "LIVE"
                     ? "Mód: Turnaj spuštěn"
+                    : data.settings.mode === "LOCK_IN"
+                    ? "Mód: Lock-in fáze"
                     : "Mód: Před turnajem"}
                 </span>
               </div>

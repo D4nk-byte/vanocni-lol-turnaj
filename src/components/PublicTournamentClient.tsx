@@ -104,9 +104,13 @@ export function PublicTournamentClient({
       {!isPreview && <WinterSkinBackground />}
 
       <main className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {!isPreview && (
-          <PublicNavBar active="home" tournamentName={data.settings.name} />
-        )}
+        <PublicNavBar
+          active="home"
+          tournamentName={data.settings.name}
+          texts={texts}
+          editable={isPreview}
+          onChangeText={previewEdit?.onChangeText}
+        />
 
         {/* Hero / Winterblessed Hextech Banner */}
         <header className="hextech-card animate-tab-enter relative overflow-hidden rounded-3xl border border-[#C89B3C]/40 px-6 py-10 sm:px-10 sm:py-12">
@@ -178,10 +182,8 @@ export function PublicTournamentClient({
               {(data.settings.subtitle || isPreview) && (
                 <p className="mt-3 text-sm text-sky-100/80 sm:text-base">
                   <EditableText
-                    value={
-                      data.settings.subtitle ||
-                      (isPreview ? "Klikněte pro přidání podtitulku..." : "")
-                    }
+                    value={data.settings.subtitle}
+                    placeholder="Klikněte pro přidání podtitulku..."
                     editable={isPreview}
                     onChange={(v) => previewEdit?.onChangeSubtitle(v)}
                   />
@@ -225,7 +227,12 @@ export function PublicTournamentClient({
         </header>
 
         {/* Live Streamers strip (visible in both modes if any streamer is added) */}
-        <StreamersBar streamers={data.streamers ?? []} />
+        <StreamersBar
+          streamers={data.streamers ?? []}
+          texts={texts}
+          editable={isPreview}
+          onChangeText={previewEdit?.onChangeText}
+        />
 
         {/* MODE 2 (LIVE): Navigation tabs for Bracket vs Teams */}
         {isLive && (
@@ -274,12 +281,26 @@ export function PublicTournamentClient({
                 {liveMatchesCount > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/50 bg-rose-500/15 px-3 py-1 font-semibold text-rose-200">
                     <Radio className="h-3.5 w-3.5 animate-pulse" />
-                    Právě probíhá: {liveMatchesCount}
+                    <EditableText
+                      value={texts.bracket_live_label}
+                      editable={isPreview}
+                      onChange={(v) =>
+                        previewEdit?.onChangeText("bracket_live_label", v)
+                      }
+                    />
+                    : {liveMatchesCount}
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/70 px-3 py-1 font-medium text-slate-300">
                   <Swords className="h-3.5 w-3.5 text-[#C89B3C]" />
-                  Dohráno: {finishedMatchesCount} / {data.matches.length}
+                  <EditableText
+                    value={texts.bracket_finished_label}
+                    editable={isPreview}
+                    onChange={(v) =>
+                      previewEdit?.onChangeText("bracket_finished_label", v)
+                    }
+                  />
+                  : {finishedMatchesCount} / {data.matches.length}
                 </span>
               </div>
             )}
@@ -311,8 +332,15 @@ export function PublicTournamentClient({
                     />
                   </h2>
                   <p className="mt-1 text-sm text-slate-400">
-                    {isLockIn && !isPreview ? (
-                      "Soupisky jsou během Lock-in fáze skryté — zobrazeny jsou pouze přihlášené týmy a počet jejich hráčů."
+                    {isLockIn ? (
+                      <EditableText
+                        value={texts.teams_lockin_description}
+                        editable={isPreview}
+                        multiline
+                        onChange={(v) =>
+                          previewEdit?.onChangeText("teams_lockin_description", v)
+                        }
+                      />
                     ) : (
                       <EditableText
                         value={texts.teams_description}
@@ -358,11 +386,9 @@ export function PublicTournamentClient({
                       team={team}
                       settings={data.settings}
                       lockIn={isLockIn}
-                      ctaLabel={texts.team_card_cta}
+                      texts={texts}
                       editable={isPreview}
-                      onChangeCta={(v) =>
-                        previewEdit?.onChangeText("team_card_cta", v)
-                      }
+                      onChangeText={previewEdit?.onChangeText}
                       onClick={() => {
                         if (!isLockIn) setSelectedTeamId(team.id);
                       }}
@@ -412,17 +438,17 @@ function TeamCard({
   team,
   settings,
   lockIn,
-  ctaLabel,
+  texts,
   editable,
-  onChangeCta,
+  onChangeText,
   onClick,
 }: {
   team: Team;
   settings: TournamentSettings;
   lockIn: boolean;
-  ctaLabel: string;
+  texts: PublicTextsMap;
   editable: boolean;
-  onChangeCta: (val: string) => void;
+  onChangeText?: (key: keyof PublicTextsMap, value: string) => void;
   onClick: () => void;
 }) {
   const playerCount = team.player_count ?? team.players.length;
@@ -462,7 +488,11 @@ function TeamCard({
 
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200/90">
             <Lock className="h-3 w-3 text-sky-300" />
-            <span>Soupiska skryta</span>
+            <EditableText
+              value={texts.team_card_lockin_badge}
+              editable={editable}
+              onChange={(v) => onChangeText?.("team_card_lockin_badge", v)}
+            />
           </div>
         </div>
 
@@ -517,14 +547,22 @@ function TeamCard({
         {elo.status === "OVER_CAP" && (
           <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-rose-500/55 bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-200">
             <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-            <span>Moc vysoké elo</span>
+            <EditableText
+              value={texts.team_elo_over_cap}
+              editable={editable}
+              onChange={(v) => onChangeText?.("team_elo_over_cap", v)}
+            />
           </div>
         )}
 
         {elo.status === "OFFROLE" && (
           <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-            <span>Offrole</span>
+            <EditableText
+              value={texts.team_elo_offrole}
+              editable={editable}
+              onChange={(v) => onChangeText?.("team_elo_offrole", v)}
+            />
           </div>
         )}
 
@@ -541,7 +579,11 @@ function TeamCard({
             ))
           ) : (
             <span className="text-xs italic text-slate-500">
-              Soupiska zatím prázdná
+              <EditableText
+                value={texts.team_empty_roster}
+                editable={editable}
+                onChange={(v) => onChangeText?.("team_empty_roster", v)}
+              />
             </span>
           )}
         </div>
@@ -560,9 +602,9 @@ function TeamCard({
 
         <span className="inline-flex items-center gap-0.5 font-semibold text-[#C89B3C] transition group-hover:translate-x-0.5">
           <EditableText
-            value={ctaLabel}
+            value={texts.team_card_cta}
             editable={editable}
-            onChange={onChangeCta}
+            onChange={(v) => onChangeText?.("team_card_cta", v)}
           />
           <ChevronRight className="h-4 w-4" />
         </span>
