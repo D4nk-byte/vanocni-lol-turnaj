@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
       peak_rank: peakRank,
       flex_rank: flexRank,
       flex_peak_rank: flexPeakRank,
+      peak_is_all_time: Boolean(body?.peak_is_all_time),
       profile_url: sanitizeProfileUrl(body?.profile_url),
       custom_points: Number.isFinite(customPoints) ? customPoints : null,
     });

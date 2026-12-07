@@ -201,7 +201,12 @@ export const DEFAULT_RANK_POINTS: RankPointsMap = {
 export function getPlayerPoints(
   player: Pick<
     Player,
-    "rank" | "peak_rank" | "flex_rank" | "flex_peak_rank" | "custom_points"
+    | "rank"
+    | "peak_rank"
+    | "flex_rank"
+    | "flex_peak_rank"
+    | "peak_is_all_time"
+    | "custom_points"
   >,
   rankPoints: RankPointsMap,
   currentWeight = 60,
@@ -212,44 +217,78 @@ export function getPlayerPoints(
     player.custom_points !== undefined &&
     Number.isFinite(player.custom_points)
   ) {
-    return player.custom_points;
+    return Math.max(0, player.custom_points);
   }
 
   const clampedCurrW = Number.isFinite(currentWeight)
     ? Math.min(100, Math.max(0, currentWeight))
     : 60;
   const w = clampedCurrW / 100;
+  const pw = 1 - w;
 
   const clampedFlexW = Number.isFinite(flexWeight)
     ? Math.min(100, Math.max(0, flexWeight))
     : 100;
   const fw = clampedFlexW / 100;
 
-  // Solo/Duo score
-  const soloCurrPts =
-    rankPoints[player.rank] ?? DEFAULT_RANK_POINTS[player.rank] ?? 0;
-  const effectiveSoloPeak = player.peak_rank || player.rank;
-  const soloPeakPts =
-    rankPoints[effectiveSoloPeak] ??
-    DEFAULT_RANK_POINTS[effectiveSoloPeak] ??
-    soloCurrPts;
-  const soloScore = soloCurrPts * w + soloPeakPts * (1 - w);
+  const ptsOf = (r: PlayerRank): number =>
+    Math.max(0, rankPoints[r] ?? DEFAULT_RANK_POINTS[r] ?? 0);
 
-  // Flex score (only if flex_rank or flex_peak_rank is set)
-  let flexScore = 0;
-  if (player.flex_rank || player.flex_peak_rank) {
-    const flexCurrRank = player.flex_rank || "UNRANKED";
-    const flexPeakRank = player.flex_peak_rank || player.flex_rank || "UNRANKED";
-    const flexCurrPts =
-      flexCurrRank === "UNRANKED" && !player.flex_rank
-        ? 0
-        : rankPoints[flexCurrRank] ?? DEFAULT_RANK_POINTS[flexCurrRank] ?? 0;
-    const flexPeakPts =
-      rankPoints[flexPeakRank] ?? DEFAULT_RANK_POINTS[flexPeakRank] ?? flexCurrPts;
-    flexScore = (flexCurrPts * w + flexPeakPts * (1 - w)) * fw;
+  const hasSoloCurrent = player.rank !== "UNRANKED";
+  const hasFlexCurrent = Boolean(
+    player.flex_rank && player.flex_rank !== "UNRANKED"
+  );
+  const hasSoloPeak = Boolean(
+    player.peak_rank && player.peak_rank !== "UNRANKED"
+  );
+  const hasFlexPeak = Boolean(
+    player.flex_peak_rank && player.flex_peak_rank !== "UNRANKED"
+  );
+
+  // Completely unranked with no historical peak at all -> fallback to UNRANKED points
+  if (!hasSoloCurrent && !hasFlexCurrent && !hasSoloPeak && !hasFlexPeak) {
+    return Math.round(ptsOf("UNRANKED") * 100) / 100;
   }
 
-  return Math.round(Math.max(soloScore, flexScore) * 100) / 100;
+  // Helper for inactive current-rank deduction per /pravidla:
+  // - Played within peakYears: current = max(0, peak - 2)
+  // - No ranked within peakYears (all-time peak): current = max(0, min(peak * 0.5, peak - 2))
+  const inactiveCurrentPts = (peakPts: number): number => {
+    if (player.peak_is_all_time) {
+      return Math.max(0, Math.min(peakPts * 0.5, peakPts - 2));
+    }
+    return Math.max(0, peakPts - 2);
+  };
+
+  // Solo/Duo score
+  let soloScore = 0;
+  if (hasSoloCurrent) {
+    const currPts = ptsOf(player.rank);
+    const peakPts = hasSoloPeak
+      ? Math.max(currPts, ptsOf(player.peak_rank!))
+      : currPts;
+    soloScore = currPts * w + peakPts * pw;
+  } else if (hasSoloPeak) {
+    const peakPts = ptsOf(player.peak_rank!);
+    const currPts = inactiveCurrentPts(peakPts);
+    soloScore = currPts * w + peakPts * pw;
+  }
+
+  // FlexQ score (weighted by flexWeight %)
+  let flexScore = 0;
+  if (hasFlexCurrent) {
+    const fCurrPts = ptsOf(player.flex_rank!);
+    const fPeakPts = hasFlexPeak
+      ? Math.max(fCurrPts, ptsOf(player.flex_peak_rank!))
+      : fCurrPts;
+    flexScore = (fCurrPts * w + fPeakPts * pw) * fw;
+  } else if (hasFlexPeak) {
+    const fPeakPts = ptsOf(player.flex_peak_rank!);
+    const fCurrPts = inactiveCurrentPts(fPeakPts);
+    flexScore = (fCurrPts * w + fPeakPts * pw) * fw;
+  }
+
+  return Math.max(0, Math.round(Math.max(soloScore, flexScore) * 100) / 100);
 }
 
 export function formatPoints(value: number): string {

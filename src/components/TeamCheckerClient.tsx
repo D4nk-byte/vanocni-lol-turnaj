@@ -29,6 +29,7 @@ interface CheckerSlot {
   peak_rank: PlayerRank | null;
   flex_rank: PlayerRank | null;
   flex_peak_rank: PlayerRank | null;
+  peak_is_all_time?: boolean;
   profile_url: string;
   lookupStatus?: "idle" | "loading" | "ok" | "error";
   lookupMsg?: string;
@@ -100,6 +101,7 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
         peak_rank: (json.peak_rank as PlayerRank | null) ?? null,
         flex_rank: (json.flex_rank as PlayerRank | null) ?? null,
         flex_peak_rank: (json.flex_peak_rank as PlayerRank | null) ?? null,
+        peak_is_all_time: Boolean(json.peak_is_all_time),
         profile_url: json.profile_url || "",
         lookupStatus: "ok",
         lookupMsg: json.details,
@@ -139,6 +141,7 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
         peak_rank: s.peak_rank,
         flex_rank: s.flex_rank,
         flex_peak_rank: s.flex_peak_rank,
+        peak_is_all_time: s.peak_is_all_time,
         custom_points: null,
       },
       rankPoints,

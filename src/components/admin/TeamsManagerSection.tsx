@@ -102,6 +102,7 @@ export function TeamsManagerSection({
     peak_rank: PlayerRank | "";
     flex_rank: PlayerRank | "";
     flex_peak_rank: PlayerRank | "";
+    peak_is_all_time: boolean;
     profile_url: string;
   }>({
     riot_id: "",
@@ -110,6 +111,7 @@ export function TeamsManagerSection({
     peak_rank: "",
     flex_rank: "",
     flex_peak_rank: "",
+    peak_is_all_time: false,
     profile_url: "",
   });
 
@@ -224,6 +226,7 @@ export function TeamsManagerSection({
       peak_rank: "",
       flex_rank: "",
       flex_peak_rank: "",
+      peak_is_all_time: false,
       profile_url: "",
     });
     await onReload();
@@ -339,6 +342,7 @@ export function TeamsManagerSection({
         peak_rank: (json.peak_rank as PlayerRank | null) ?? "",
         flex_rank: (json.flex_rank as PlayerRank | null) ?? "",
         flex_peak_rank: (json.flex_peak_rank as PlayerRank | null) ?? "",
+        peak_is_all_time: Boolean(json.peak_is_all_time),
         profile_url: json.profile_url || prev.profile_url,
       }));
       showToast(`OP.GG načteno (${json.details}) – hodnoty můžete ještě upravit.`);
@@ -373,6 +377,7 @@ export function TeamsManagerSection({
           peak_rank: json.peak_rank ?? null,
           flex_rank: json.flex_rank ?? null,
           flex_peak_rank: json.flex_peak_rank ?? null,
+          peak_is_all_time: Boolean(json.peak_is_all_time),
           profile_url: json.profile_url,
         }),
       });

@@ -80,6 +80,10 @@ export async function PATCH(
       peak_rank: parsedPeakRank,
       flex_rank: parsedFlexRank,
       flex_peak_rank: parsedFlexPeakRank,
+      peak_is_all_time:
+        typeof body?.peak_is_all_time === "boolean"
+          ? body.peak_is_all_time
+          : undefined,
       profile_url:
         body?.profile_url !== undefined
           ? sanitizeProfileUrl(body.profile_url)

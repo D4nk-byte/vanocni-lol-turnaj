@@ -36,7 +36,15 @@ export interface OpggLookupResult {
   peak_rank: PlayerRank | null;
   flex_rank: PlayerRank | null;
   flex_peak_rank: PlayerRank | null;
+  peak_is_all_time: boolean;
   details: string;
+}
+
+interface ParsedQueueData {
+  current: PlayerRank;
+  windowPeak: PlayerRank;
+  allTimePeak: PlayerRank;
+  hasWindowGames: boolean;
 }
 
 function parseRiotId(
@@ -54,72 +62,91 @@ function parseRiotId(
   return { gameName: cleaned, tagLine: fallbackTag };
 }
 
-function extractQueueBlock(
-  unescaped: string,
-  blockMatch: RegExpMatchArray | undefined,
+/**
+ * Extracts current rank, current-season "Top tier" peak, and season history
+ * from a single OP.GG queue card section ("Ranked Solo/Duo" or "Ranked Flex").
+ */
+function parseQueueSection(
+  section: string,
   seoQueueRank: PlayerRank | null,
   peakYears: number
-): { current: PlayerRank; peak: PlayerRank | null } {
-  let current: PlayerRank = seoQueueRank ?? "UNRANKED";
-  let currentSeasonTop: PlayerRank = current;
+): ParsedQueueData {
+  // 1. Find the season history array inside this queue card
+  const blockMatch = section.match(/"data":(\[\{"season":[^\]]+\}\])/);
+  const headerPart =
+    blockMatch && blockMatch.index !== undefined
+      ? section.slice(0, blockMatch.index)
+      : section.slice(0, 3500);
 
-  if (!blockMatch || blockMatch.index === undefined) {
-    return {
-      current,
-      peak: null,
-    };
-  }
-
-  const pre = unescaped.slice(Math.max(0, blockMatch.index - 1400), blockMatch.index);
-
-  // Extract rank label from the queue card header right before the season history block
-  const strongs = [
-    ...pre.matchAll(
+  // 2. Parse rank tokens in the queue card header:
+  //    - 1st rank token after "Ranked Solo/Duo" / "Ranked Flex" is ALWAYS the CURRENT rank.
+  //    - If "Top tier" is present, the rank token right before "Top tier" is the CURRENT SEASON peak.
+  const rankTokens = [
+    ...headerPart.matchAll(
       /"children":"(Iron|Bronze|Silver|Gold|Platinum|Emerald|Diamond|Master|Grandmaster|Challenger|Unranked)(?:\s+[1-4I]+)?"/gi
     ),
-  ].map((m) => normalizeRank(m[1]));
+  ];
 
-  const lastStrong = strongs[strongs.length - 1] ?? null;
-  if (lastStrong) {
-    if (current === "UNRANKED") {
-      current = lastStrong;
-    }
-    currentSeasonTop = higherRank(currentSeasonTop, lastStrong);
+  let current: PlayerRank = "UNRANKED";
+  if (rankTokens.length > 0) {
+    const first = normalizeRank(rankTokens[0][1]);
+    if (first) current = first;
+  }
+  // Fallback to SEO hint only if header didn't yield a rank
+  if (current === "UNRANKED" && seoQueueRank && seoQueueRank !== "UNRANKED") {
+    current = seoQueueRank;
   }
 
-  // Build allowed year window (peakYears === 0 => all-time)
+  let currentSeasonTop: PlayerRank = current;
+  const topTierIdx = headerPart.indexOf('"children":"Top tier"');
+  if (topTierIdx > 0) {
+    // Take the last rank token that appeared BEFORE "Top tier"
+    let beforeTop: PlayerRank | null = null;
+    for (const rt of rankTokens) {
+      if (rt.index !== undefined && rt.index < topTierIdx) {
+        const norm = normalizeRank(rt[1]);
+        if (norm && norm !== "UNRANKED") beforeTop = norm;
+      }
+    }
+    if (beforeTop) {
+      currentSeasonTop = higherRank(currentSeasonTop, beforeTop);
+    }
+  }
+
+  // 3. Parse historical seasons in this queue
   const nowYear = new Date().getFullYear();
   const minYear = peakYears > 0 ? nowYear - peakYears : 0;
 
   let windowPeak: PlayerRank = currentSeasonTop;
   let allTimePeak: PlayerRank = currentSeasonTop;
+  let hasWindowGames = current !== "UNRANKED" || currentSeasonTop !== "UNRANKED";
 
-  for (const m of blockMatch[1].matchAll(
-    /"season":"([^"]+)","rank_entries":\{"high_rank_info":\{"tier":"([^"]*)","value":"([^"]*)"[^}]*\},"rank_info":\{"tier":"([^"]*)","value":"([^"]*)"/g
-  )) {
-    const seasonLabel = m[1].trim();
-    const highVal = normalizeRank(m[3]) ?? normalizeRank(m[2]);
-    const endVal = normalizeRank(m[5]) ?? normalizeRank(m[4]);
-    const seasonBest = higherRank(highVal ?? "UNRANKED", endVal);
+  if (blockMatch?.[1]) {
+    for (const m of blockMatch[1].matchAll(
+      /"season":"([^"]+)","rank_entries":\{"high_rank_info":\{"tier":"([^"]*)","value":"([^"]*)"[^}]*\},"rank_info":\{"tier":"([^"]*)","value":"([^"]*)"/g
+    )) {
+      const seasonLabel = m[1].trim();
+      const highVal = normalizeRank(m[3]) ?? normalizeRank(m[2]);
+      const endVal = normalizeRank(m[5]) ?? normalizeRank(m[4]);
+      const seasonBest = higherRank(highVal ?? "UNRANKED", endVal);
 
-    if (seasonBest !== "UNRANKED") {
-      allTimePeak = higherRank(allTimePeak, seasonBest);
-      if (peakYears === 0) {
-        windowPeak = higherRank(windowPeak, seasonBest);
-      } else {
-        const yearMatch = seasonLabel.match(/20\d{2}/);
-        if (yearMatch && Number(yearMatch[0]) >= minYear) {
+      if (seasonBest !== "UNRANKED") {
+        allTimePeak = higherRank(allTimePeak, seasonBest);
+        if (peakYears === 0) {
           windowPeak = higherRank(windowPeak, seasonBest);
+          hasWindowGames = true;
+        } else {
+          const yearMatch = seasonLabel.match(/20\d{2}/);
+          if (yearMatch && Number(yearMatch[0]) >= minYear) {
+            windowPeak = higherRank(windowPeak, seasonBest);
+            hasWindowGames = true;
+          }
         }
       }
     }
   }
 
-  const finalPeak = windowPeak !== "UNRANKED" ? windowPeak : allTimePeak;
-  const peak: PlayerRank | null =
-    finalPeak !== "UNRANKED" && finalPeak !== current ? finalPeak : null;
-
-  return { current, peak };
+  return { current, windowPeak, allTimePeak, hasWindowGames };
 }
 
 async function fetchOpggForRegion(
@@ -162,7 +189,7 @@ async function fetchOpggForRegion(
 
     const unescaped = html.replace(/\\"/g, '"');
 
-    // Parse SEO current rank hints per queue
+    // Parse SEO current rank hints per queue (fallback)
     let seoSolo: PlayerRank | null = null;
     let seoFlex: PlayerRank | null = null;
     for (const m of unescaped.matchAll(
@@ -174,24 +201,77 @@ async function fetchOpggForRegion(
       if (m[1].toUpperCase() === "FLEXRANKED") seoFlex = r;
     }
 
-    // OP.GG renders 2 season history blocks: [0] = Solo/Duo, [1] = Flex
-    const blocks = [...unescaped.matchAll(/"data":(\[\{"season":[^\]]+\}\])/g)];
+    // Locate the exact Solo/Duo and Flex card sections by their OP.GG headers
+    const soloHeaderIdx = unescaped.indexOf('"children":"Ranked Solo/Duo"');
+    const flexHeaderIdx = unescaped.indexOf('"children":"Ranked Flex"');
 
-    const solo = extractQueueBlock(unescaped, blocks[0], seoSolo, peakYears);
-    const flex = extractQueueBlock(unescaped, blocks[1], seoFlex, peakYears);
+    let soloSection = "";
+    let flexSection = "";
 
+    if (soloHeaderIdx >= 0) {
+      const end =
+        flexHeaderIdx > soloHeaderIdx
+          ? flexHeaderIdx
+          : Math.min(unescaped.length, soloHeaderIdx + 12000);
+      soloSection = unescaped.slice(soloHeaderIdx, end);
+    }
+
+    if (flexHeaderIdx >= 0) {
+      const end =
+        soloHeaderIdx > flexHeaderIdx
+          ? soloHeaderIdx
+          : Math.min(unescaped.length, flexHeaderIdx + 12000);
+      flexSection = unescaped.slice(flexHeaderIdx, end);
+    }
+
+    const solo = soloSection
+      ? parseQueueSection(soloSection, seoSolo, peakYears)
+      : {
+          current: seoSolo ?? ("UNRANKED" as PlayerRank),
+          windowPeak: seoSolo ?? ("UNRANKED" as PlayerRank),
+          allTimePeak: seoSolo ?? ("UNRANKED" as PlayerRank),
+          hasWindowGames: Boolean(seoSolo && seoSolo !== "UNRANKED"),
+        };
+
+    const flex = flexSection
+      ? parseQueueSection(flexSection, seoFlex, peakYears)
+      : {
+          current: seoFlex ?? ("UNRANKED" as PlayerRank),
+          windowPeak: seoFlex ?? ("UNRANKED" as PlayerRank),
+          allTimePeak: seoFlex ?? ("UNRANKED" as PlayerRank),
+          hasWindowGames: Boolean(seoFlex && seoFlex !== "UNRANKED"),
+        };
+
+    // Determine whether the player has ANY ranked activity in the configured peakYears window
+    const hasRecentActivity = solo.hasWindowGames || flex.hasWindowGames;
+    const peakIsAllTime =
+      !hasRecentActivity &&
+      (solo.allTimePeak !== "UNRANKED" || flex.allTimePeak !== "UNRANKED");
+
+    const soloPeakRaw = peakIsAllTime ? solo.allTimePeak : solo.windowPeak;
+    const flexPeakRaw = peakIsAllTime ? flex.allTimePeak : flex.windowPeak;
+
+    const soloPeak: PlayerRank | null =
+      soloPeakRaw !== "UNRANKED" && soloPeakRaw !== solo.current
+        ? soloPeakRaw
+        : null;
     const flexRank: PlayerRank | null =
       flex.current !== "UNRANKED" ? flex.current : null;
-    const flexPeakRank: PlayerRank | null = flex.peak;
+    const flexPeak: PlayerRank | null =
+      flexPeakRaw !== "UNRANKED" && flexPeakRaw !== flex.current
+        ? flexPeakRaw
+        : null;
 
     const parts = [region.toUpperCase()];
     parts.push(
-      solo.peak ? `Solo: ${solo.current} (Peak ${solo.peak})` : `Solo: ${solo.current}`
+      soloPeak
+        ? `Solo: ${solo.current} (Peak ${soloPeak}${peakIsAllTime ? " all-time" : ""})`
+        : `Solo: ${solo.current}`
     );
-    if (flexRank || flexPeakRank) {
+    if (flexRank || flexPeak) {
       parts.push(
-        flexPeakRank
-          ? `Flex: ${flexRank ?? "UNRANKED"} (Peak ${flexPeakRank})`
+        flexPeak
+          ? `Flex: ${flexRank ?? "UNRANKED"} (Peak ${flexPeak}${peakIsAllTime ? " all-time" : ""})`
           : `Flex: ${flexRank}`
       );
     }
@@ -201,9 +281,10 @@ async function fetchOpggForRegion(
       profile_url: res.url || profileUrl,
       region,
       rank: solo.current,
-      peak_rank: solo.peak,
+      peak_rank: soloPeak,
       flex_rank: flexRank,
-      flex_peak_rank: flexPeakRank,
+      flex_peak_rank: flexPeak,
+      peak_is_all_time: peakIsAllTime,
       details: parts.join(" • "),
     };
   } catch {
@@ -226,8 +307,11 @@ export async function lookupPlayerOnOpgg(
   const safeYears = Number.isFinite(peakYears)
     ? Math.max(0, Math.round(peakYears))
     : 2;
-  const regionsToTry =
-    defaultRegion === "euw" ? ["euw", "eune"] : ["eune", "euw"];
+
+  const tagUpper = parsed.tagLine.toUpperCase();
+  const preferEuw =
+    defaultRegion === "euw" || tagUpper === "EUW" || tagUpper === "EUW1";
+  const regionsToTry = preferEuw ? ["euw", "eune"] : ["eune", "euw"];
 
   for (const region of regionsToTry) {
     const result = await fetchOpggForRegion(
