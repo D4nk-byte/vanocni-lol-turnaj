@@ -202,6 +202,11 @@ function initSchema(db: DatabaseSync) {
       "ALTER TABLE tournament_settings ADD COLUMN elo_flex_weight REAL NOT NULL DEFAULT 100"
     );
   }
+  if (!settingsCols.includes("show_public_elo_warnings")) {
+    db.exec(
+      "ALTER TABLE tournament_settings ADD COLUMN show_public_elo_warnings INTEGER NOT NULL DEFAULT 1"
+    );
+  }
 
   // Migrate tournament_settings CHECK constraint to include 'LOCK_IN' if needed
   const settingsTableRow = db
@@ -598,6 +603,7 @@ interface SettingsRow {
   elo_current_weight: number;
   elo_peak_years: number;
   elo_flex_weight: number;
+  show_public_elo_warnings?: number;
   rank_points_json: string;
   custom_texts_json: string;
   updated_at: string;
@@ -656,6 +662,10 @@ export function getSettings(): TournamentSettings {
       Number.isFinite(row.elo_flex_weight)
         ? Math.min(100, Math.max(0, row.elo_flex_weight))
         : 100,
+    show_public_elo_warnings:
+      row.show_public_elo_warnings === undefined
+        ? true
+        : Boolean(row.show_public_elo_warnings),
     rank_points: parsedRankPoints,
     custom_texts: parsedTexts,
     updated_at: row.updated_at,
@@ -672,6 +682,7 @@ export function updateSettings(input: {
   elo_current_weight?: number;
   elo_peak_years?: number;
   elo_flex_weight?: number;
+  show_public_elo_warnings?: boolean;
   rank_points?: Partial<RankPointsMap>;
   custom_texts?: Partial<PublicTextsMap>;
 }): TournamentSettings {
@@ -707,6 +718,10 @@ export function updateSettings(input: {
     Number.isFinite(input.elo_flex_weight)
       ? Math.min(100, Math.max(0, input.elo_flex_weight))
       : current.elo_flex_weight;
+  const nextShowPublicEloWarnings =
+    input.show_public_elo_warnings !== undefined
+      ? Boolean(input.show_public_elo_warnings)
+      : current.show_public_elo_warnings;
   const nextRankPoints: RankPointsMap = input.rank_points
     ? { ...current.rank_points, ...input.rank_points }
     : current.rank_points;
@@ -720,6 +735,7 @@ export function updateSettings(input: {
      SET name = ?, subtitle = ?, mode = ?, bracket_format = ?,
          elo_offrole_threshold = ?, elo_max_threshold = ?,
          elo_current_weight = ?, elo_peak_years = ?, elo_flex_weight = ?,
+         show_public_elo_warnings = ?,
          rank_points_json = ?, custom_texts_json = ?, updated_at = ?
      WHERE id = 1`
   ).run(
@@ -732,6 +748,7 @@ export function updateSettings(input: {
     nextCurrentWeight,
     nextPeakYears,
     nextFlexWeight,
+    nextShowPublicEloWarnings ? 1 : 0,
     JSON.stringify(nextRankPoints),
     JSON.stringify(nextCustomTexts),
     now
@@ -1054,8 +1071,9 @@ export function importFullBackup(
           id, name, subtitle, mode, bracket_format,
           elo_offrole_threshold, elo_max_threshold,
           elo_current_weight, elo_peak_years, elo_flex_weight,
+          show_public_elo_warnings,
           rank_points_json, custom_texts_json, updated_at
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         s.name || "Vánoční LoL Turnaj 2026",
         s.subtitle ?? "",
@@ -1076,6 +1094,7 @@ export function importFullBackup(
         Number.isFinite(s.elo_flex_weight)
           ? Math.min(100, Math.max(0, s.elo_flex_weight))
           : 100,
+        s.show_public_elo_warnings === false ? 0 : 1,
         JSON.stringify({ ...DEFAULT_RANK_POINTS, ...(s.rank_points ?? {}) }),
         JSON.stringify({ ...DEFAULT_PUBLIC_TEXTS, ...(s.custom_texts ?? {}) }),
         now

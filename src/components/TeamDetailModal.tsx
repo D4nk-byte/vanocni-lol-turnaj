@@ -40,7 +40,10 @@ export function TeamDetailModal({ team, settings, onClose }: TeamDetailModalProp
 
   if (!team) return null;
 
-  const elo = settings ? getTeamEloStatus(team, settings) : null;
+  const elo =
+    settings && settings.show_public_elo_warnings !== false
+      ? getTeamEloStatus(team, settings)
+      : null;
 
   return (
     <div

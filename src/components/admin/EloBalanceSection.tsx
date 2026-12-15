@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, RotateCcw, Save } from "lucide-react";
+import { BarChart3, Eye, EyeOff, RotateCcw, Save } from "lucide-react";
 import type {
   PlayerRank,
   RankPointsMap,
@@ -44,6 +44,10 @@ export function EloBalanceSection({
   const [flexWeight, setFlexWeight] = useState<number>(
     settings.elo_flex_weight ?? 100
   );
+  const [showPublicWarnings, setShowPublicWarnings] = useState<boolean>(
+    settings.show_public_elo_warnings !== false
+  );
+  const [togglingPublicWarnings, setTogglingPublicWarnings] = useState(false);
   const [rankPoints, setRankPoints] = useState<RankPointsMap>({
     ...DEFAULT_RANK_POINTS,
     ...settings.rank_points,
@@ -75,6 +79,7 @@ export function EloBalanceSection({
           elo_current_weight: currentWeight,
           elo_peak_years: peakYears,
           elo_flex_weight: flexWeight,
+          show_public_elo_warnings: showPublicWarnings,
           rank_points: rankPoints,
         }),
       });
@@ -87,6 +92,32 @@ export function EloBalanceSection({
       showToast("Bodování ranků, poměry, období peaku a limity byly uloženy.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleTogglePublicWarnings() {
+    const nextVal = !showPublicWarnings;
+    setTogglingPublicWarnings(true);
+    setShowPublicWarnings(nextVal);
+    try {
+      const res = await fetch("/api/admin/tournament", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ show_public_elo_warnings: nextVal }),
+      });
+      if (!res.ok) {
+        setShowPublicWarnings(!nextVal);
+        showToast("Nepodařilo se uložit viditelnost Elo upozornění.", "error");
+        return;
+      }
+      await onReload();
+      showToast(
+        nextVal
+          ? "Upozornění „Offrole“ a „Moc vysoké elo“ se uživatelům zobrazují."
+          : "Upozornění „Offrole“ a „Moc vysoké elo“ jsou pro uživatele skrytá."
+      );
+    } finally {
+      setTogglingPublicWarnings(false);
     }
   }
 
@@ -194,6 +225,54 @@ export function EloBalanceSection({
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Výchozí hodnoty
+          </button>
+        </div>
+
+        {/* Public visibility toggle for Offrole / Over Cap warnings */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700/80 bg-slate-900/70 px-4 py-3.5">
+          <div className="flex items-start gap-3">
+            <div
+              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+                showPublicWarnings
+                  ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-300"
+                  : "border-slate-700 bg-slate-800/80 text-slate-400"
+              }`}
+            >
+              {showPublicWarnings ? (
+                <Eye className="h-4 w-4" />
+              ) : (
+                <EyeOff className="h-4 w-4" />
+              )}
+            </div>
+            <div>
+              <div className="text-sm font-bold text-slate-100">
+                Zobrazovat uživatelům „Offrole“ a „Moc vysoké elo“
+              </div>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {showPublicWarnings
+                  ? "Zapnuto – hráči na veřejném webu vidí žluté/červené štítky a upozornění u karet i v detailu týmu."
+                  : "Vypnuto – varování a barevné zvýraznění limitů jsou skryté před uživateli (vidíte je jen zde v administraci)."}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showPublicWarnings}
+            disabled={togglingPublicWarnings}
+            onClick={handleTogglePublicWarnings}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors disabled:opacity-60 ${
+              showPublicWarnings
+                ? "border-emerald-400/70 bg-emerald-500/80"
+                : "border-slate-600 bg-slate-800"
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                showPublicWarnings ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
           </button>
         </div>
 

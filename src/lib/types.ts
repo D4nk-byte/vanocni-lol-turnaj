@@ -85,6 +85,7 @@ export interface TournamentSettings {
   elo_current_weight: number;
   elo_peak_years: number;
   elo_flex_weight: number;
+  show_public_elo_warnings: boolean;
   rank_points: RankPointsMap;
   custom_texts: PublicTextsMap;
   updated_at: string;

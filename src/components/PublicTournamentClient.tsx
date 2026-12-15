@@ -506,16 +506,17 @@ function TeamCard({
     );
   }
 
-  const elo = getTeamEloStatus(team, settings);
+  const showEloWarnings = settings.show_public_elo_warnings !== false;
+  const elo = showEloWarnings ? getTeamEloStatus(team, settings) : null;
 
   return (
     <button
       type="button"
       onClick={onClick}
       className={`hextech-card hextech-card-hover group relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 text-left ${
-        elo.status === "OVER_CAP"
+        elo?.status === "OVER_CAP"
           ? "!border-rose-500/70 shadow-[0_0_20px_-8px_rgba(244,63,94,0.45)]"
-          : elo.status === "OFFROLE"
+          : elo?.status === "OFFROLE"
           ? "!border-amber-400/70 shadow-[0_0_20px_-8px_rgba(251,191,36,0.4)]"
           : ""
       }`}
@@ -544,7 +545,7 @@ function TeamCard({
           {team.name}
         </h3>
 
-        {elo.status === "OVER_CAP" && (
+        {elo?.status === "OVER_CAP" && (
           <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-rose-500/55 bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-200">
             <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
             <EditableText
@@ -555,7 +556,7 @@ function TeamCard({
           </div>
         )}
 
-        {elo.status === "OFFROLE" && (
+        {elo?.status === "OFFROLE" && (
           <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
             <EditableText

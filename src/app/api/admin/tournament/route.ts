@@ -81,6 +81,10 @@ export async function PATCH(request: NextRequest) {
         typeof body?.elo_flex_weight === "number"
           ? body.elo_flex_weight
           : undefined,
+      show_public_elo_warnings:
+        typeof body?.show_public_elo_warnings === "boolean"
+          ? body.show_public_elo_warnings
+          : undefined,
       rank_points:
         body?.rank_points && typeof body.rank_points === "object"
           ? body.rank_points
