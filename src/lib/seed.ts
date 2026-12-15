@@ -25,7 +25,7 @@ const INITIAL_TEAMS: SeedTeam[] = [
       {
         riot_id: "JoJisek #TOP",
         role: "TOP",
-        rank: "DIAMOND",
+        rank: "DIAMOND_4_3",
         profile_url: "https://op.gg/lol/summoners/eune/JoJisek-Top",
         custom_points: 7,
       },
@@ -38,7 +38,7 @@ const INITIAL_TEAMS: SeedTeam[] = [
       {
         riot_id: "WertPlayer123 #EUNE",
         role: "MID",
-        rank: "DIAMOND",
+        rank: "DIAMOND_2_1",
         profile_url: "https://op.gg/lol/summoners/eune/WertPlayer123-EUNE",
       },
       {
@@ -50,7 +50,7 @@ const INITIAL_TEAMS: SeedTeam[] = [
       {
         riot_id: "vokrie3 #EUNE",
         role: "SUPPORT",
-        rank: "DIAMOND",
+        rank: "DIAMOND_4_3",
         profile_url: "https://op.gg/lol/summoners/eune/vokrie3-EUNE",
       },
       {
@@ -71,7 +71,8 @@ const INITIAL_RANK_POINTS = {
   GOLD: 3,
   PLATINUM: 4,
   EMERALD: 5.5,
-  DIAMOND: 7.5,
+  DIAMOND_4_3: 7.0,
+  DIAMOND_2_1: 8.0,
   MASTER: 9,
   GRANDMASTER: 30,
   CHALLENGER: 999,

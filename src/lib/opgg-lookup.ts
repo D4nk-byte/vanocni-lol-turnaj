@@ -8,18 +8,43 @@ const RANK_ORDER: Record<PlayerRank, number> = {
   GOLD: 4,
   PLATINUM: 5,
   EMERALD: 6,
-  DIAMOND: 7,
-  MASTER: 8,
-  GRANDMASTER: 9,
-  CHALLENGER: 10,
+  DIAMOND_4_3: 7,
+  DIAMOND_2_1: 8,
+  MASTER: 9,
+  GRANDMASTER: 10,
+  CHALLENGER: 11,
 };
 
 const VALID_RANKS = new Set<string>(Object.keys(RANK_ORDER));
 
 function normalizeRank(raw: string | undefined | null): PlayerRank | null {
   if (!raw) return null;
-  const upper = raw.trim().toUpperCase().split(/\s+/)[0];
-  if (VALID_RANKS.has(upper)) return upper as PlayerRank;
+  const cleaned = raw.trim().toUpperCase();
+  if (!cleaned) return null;
+
+  // Handle Diamond with division: "Diamond 1", "Diamond 2", "Diamond II", "D1", "D2", "DIAMOND_2_1", etc.
+  const diaMatch = cleaned.match(
+    /^(?:DIAMOND|DIA|D)(?:[\s_-]*(IV|III|II|I|[1-4]|4_3|3_4|2_1|1_2))?$/
+  );
+  if (diaMatch) {
+    const div = diaMatch[1];
+    if (div === "1" || div === "2" || div === "I" || div === "II" || div === "2_1" || div === "1_2") {
+      return "DIAMOND_2_1";
+    }
+    return "DIAMOND_4_3";
+  }
+
+  const firstWord = cleaned.split(/\s+/)[0];
+  if (firstWord === "DIAMOND") {
+    // Check second token if any (e.g. "DIAMOND 2 50LP")
+    const second = cleaned.split(/\s+/)[1];
+    if (second === "1" || second === "2" || second === "I" || second === "II") {
+      return "DIAMOND_2_1";
+    }
+    return "DIAMOND_4_3";
+  }
+
+  if (VALID_RANKS.has(firstWord)) return firstWord as PlayerRank;
   return null;
 }
 
@@ -83,7 +108,7 @@ function parseQueueSection(
   //    - If "Top tier" is present, the rank token right before "Top tier" is the CURRENT SEASON peak.
   const rankTokens = [
     ...headerPart.matchAll(
-      /"children":"(Iron|Bronze|Silver|Gold|Platinum|Emerald|Diamond|Master|Grandmaster|Challenger|Unranked)(?:\s+[1-4I]+)?"/gi
+      /"children":"((?:Iron|Bronze|Silver|Gold|Platinum|Emerald|Diamond|Master|Grandmaster|Challenger|Unranked)(?:\s+(?:[1-4]|IV|III|II|I))?)"/gi
     ),
   ];
 
@@ -193,7 +218,7 @@ async function fetchOpggForRegion(
     let seoSolo: PlayerRank | null = null;
     let seoFlex: PlayerRank | null = null;
     for (const m of unescaped.matchAll(
-      /current\s+(SOLORANKED|FLEXRANKED)\s+rank\s+is\s+([a-z]+)/gi
+      /current\s+(SOLORANKED|FLEXRANKED)\s+rank\s+is\s+([a-z]+(?:\s+(?:[1-4]|IV|III|II|I))?)/gi
     )) {
       const r = normalizeRank(m[2]);
       if (!r) continue;

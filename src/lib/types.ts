@@ -21,7 +21,8 @@ export type PlayerRank =
   | "GOLD"
   | "PLATINUM"
   | "EMERALD"
-  | "DIAMOND"
+  | "DIAMOND_4_3"
+  | "DIAMOND_2_1"
   | "MASTER"
   | "GRANDMASTER"
   | "CHALLENGER";

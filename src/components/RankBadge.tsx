@@ -7,7 +7,9 @@ interface RankBadgeProps {
 }
 
 export function RankBadge({ rank, compact = false }: RankBadgeProps) {
-  const meta = RANK_MAP[rank] ?? RANK_MAP.UNRANKED;
+  const normalized =
+    (rank as string) === "DIAMOND" ? "DIAMOND_4_3" : rank;
+  const meta = RANK_MAP[normalized] ?? RANK_MAP.UNRANKED;
 
   return (
     <span

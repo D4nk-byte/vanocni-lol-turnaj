@@ -63,8 +63,18 @@ const RANK_ALIASES: Record<string, PlayerRank> = {
   PLAT: "PLATINUM",
   EMERALD: "EMERALD",
   EME: "EMERALD",
-  DIAMOND: "DIAMOND",
-  DIA: "DIAMOND",
+  DIAMOND: "DIAMOND_4_3",
+  DIA: "DIAMOND_4_3",
+  DIA34: "DIAMOND_4_3",
+  DIA43: "DIAMOND_4_3",
+  DIAMOND34: "DIAMOND_4_3",
+  DIAMOND43: "DIAMOND_4_3",
+  DIAMOND_4_3: "DIAMOND_4_3",
+  DIA12: "DIAMOND_2_1",
+  DIA21: "DIAMOND_2_1",
+  DIAMOND12: "DIAMOND_2_1",
+  DIAMOND21: "DIAMOND_2_1",
+  DIAMOND_2_1: "DIAMOND_2_1",
   MASTER: "MASTER",
   GRANDMASTER: "GRANDMASTER",
   GM: "GRANDMASTER",
@@ -83,7 +93,7 @@ function normalizeRole(raw: string): PlayerRole | null {
 }
 
 function normalizeRank(raw: string): PlayerRank | null {
-  const key = raw.trim().toUpperCase().replace(/[^A-Z]/g, "");
+  const key = raw.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
   return RANK_ALIASES[key] ?? (VALID_RANKS.has(key) ? (key as PlayerRank) : null);
 }
 

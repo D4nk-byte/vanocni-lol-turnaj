@@ -337,8 +337,11 @@ export function PagesEditorSection({
                     <option value="[vaha_flex]" className="bg-slate-900 text-white">
                       [vaha_flex] – Váha FlexQ ({settings.elo_flex_weight ?? 100} %)
                     </option>
-                    <option value="[body:Diamond]" className="bg-slate-900 text-white">
-                      [body:Rank] – Body konkrétního ranku
+                    <option value="[body:Dia34]" className="bg-slate-900 text-white">
+                      [body:Dia34] – Body Diamond IV–III
+                    </option>
+                    <option value="[body:Dia12]" className="bg-slate-900 text-white">
+                      [body:Dia12] – Body Diamond II–I
                     </option>
                   </select>
                   <button

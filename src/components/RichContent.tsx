@@ -424,6 +424,32 @@ export function RichContent({ content, settings }: RichContentProps) {
   return <div className="space-y-1">{blocks}</div>;
 }
 
+function resolveRankAlias(raw: string): PlayerRank | null {
+  const key = raw.trim().toUpperCase();
+  if (VALID_RANK_SET.has(key)) return key as PlayerRank;
+  if (
+    key === "DIAMOND" ||
+    key === "DIA" ||
+    key === "DIA34" ||
+    key === "DIA43" ||
+    key === "DIAMOND34" ||
+    key === "DIAMOND43" ||
+    key === "DIAMOND_3_4"
+  ) {
+    return "DIAMOND_4_3";
+  }
+  if (
+    key === "DIA12" ||
+    key === "DIA21" ||
+    key === "DIAMOND12" ||
+    key === "DIAMOND21" ||
+    key === "DIAMOND_1_2"
+  ) {
+    return "DIAMOND_2_1";
+  }
+  return null;
+}
+
 function resolveDynamicVars(
   text: string,
   settings?: RichContentProps["settings"]
@@ -439,7 +465,7 @@ function resolveDynamicVars(
   const flexWeight = settings?.elo_flex_weight ?? 100;
 
   return text.replace(
-    /\[(limit|elo_max|offrole|elo_offrole|vaha_aktualni|vaha_peak|peak_roky|vaha_flex|body:([a-zA-Z]+))\]/gi,
+    /\[(limit|elo_max|offrole|elo_offrole|vaha_aktualni|vaha_peak|peak_roky|vaha_flex|body:([a-zA-Z0-9_]+))\]/gi,
     (full, key: string, rankArg?: string) => {
       const lower = key.toLowerCase();
       if (lower === "limit" || lower === "elo_max") {
@@ -461,8 +487,8 @@ function resolveDynamicVars(
         return `${Math.round(flexWeight)}`;
       }
       if (rankArg) {
-        const rankKey = rankArg.toUpperCase() as PlayerRank;
-        if (VALID_RANK_SET.has(rankKey)) {
+        const rankKey = resolveRankAlias(rankArg);
+        if (rankKey) {
           const pts = rp[rankKey] ?? DEFAULT_RANK_POINTS[rankKey];
           return formatPoints(pts);
         }
@@ -479,7 +505,7 @@ function renderInline(
   const text = resolveDynamicVars(rawText, settings);
   // Tokenize [rank:Name], [role:Name], [label](https://url), **bold**, and *italic*
   const regex =
-    /(\[rank:([a-zA-Z]+)\]|\[role:([a-zA-Z]+)\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*)/gi;
+    /(\[rank:([a-zA-Z0-9_]+)\]|\[role:([a-zA-Z]+)\]|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*)/gi;
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -491,14 +517,14 @@ function renderInline(
     }
 
     if (match[2]) {
-      const rankKey = match[2].toUpperCase();
-      if (VALID_RANK_SET.has(rankKey)) {
+      const rankKey = resolveRankAlias(match[2]);
+      if (rankKey) {
         parts.push(
           <span
             key={`rk-${keyIdx++}`}
             className="mx-0.5 inline-block align-middle"
           >
-            <RankBadge rank={rankKey as PlayerRank} compact />
+            <RankBadge rank={rankKey} compact />
           </span>
         );
       } else {

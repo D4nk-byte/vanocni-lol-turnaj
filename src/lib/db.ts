@@ -84,7 +84,7 @@ function initSchema(db: DatabaseSync) {
       role TEXT NOT NULL CHECK (role IN ('TOP', 'JUNGLE', 'MID', 'ADC', 'SUPPORT', 'SUB')),
       rank TEXT NOT NULL CHECK (rank IN (
         'UNRANKED', 'IRON', 'BRONZE', 'SILVER', 'GOLD',
-        'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'
+        'PLATINUM', 'EMERALD', 'DIAMOND_4_3', 'DIAMOND_2_1', 'MASTER', 'GRANDMASTER', 'CHALLENGER'
       )),
       profile_url TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
@@ -281,6 +281,64 @@ function initSchema(db: DatabaseSync) {
     db.exec(
       "ALTER TABLE players ADD COLUMN is_captain INTEGER NOT NULL DEFAULT 0"
     );
+  }
+
+  // Migrate players CHECK constraint to replace 'DIAMOND' with 'DIAMOND_4_3' & 'DIAMOND_2_1'
+  const playersTableRow = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'players'"
+    )
+    .get() as { sql?: string } | undefined;
+
+  if (playersTableRow?.sql && !playersTableRow.sql.includes("DIAMOND_4_3")) {
+    db.exec("PRAGMA foreign_keys = OFF");
+    db.exec("BEGIN");
+    try {
+      db.exec(`
+        CREATE TABLE players_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          team_id INTEGER NOT NULL,
+          riot_id TEXT NOT NULL,
+          role TEXT NOT NULL CHECK (role IN ('TOP', 'JUNGLE', 'MID', 'ADC', 'SUPPORT', 'SUB')),
+          rank TEXT NOT NULL CHECK (rank IN (
+            'UNRANKED', 'IRON', 'BRONZE', 'SILVER', 'GOLD',
+            'PLATINUM', 'EMERALD', 'DIAMOND_4_3', 'DIAMOND_2_1', 'MASTER', 'GRANDMASTER', 'CHALLENGER'
+          )),
+          profile_url TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          custom_points REAL DEFAULT NULL,
+          peak_rank TEXT DEFAULT NULL,
+          flex_rank TEXT DEFAULT NULL,
+          flex_peak_rank TEXT DEFAULT NULL,
+          peak_is_all_time INTEGER NOT NULL DEFAULT 0,
+          is_captain INTEGER NOT NULL DEFAULT 0,
+          FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+        );
+        INSERT INTO players_new (
+          id, team_id, riot_id, role, rank, profile_url, created_at,
+          custom_points, peak_rank, flex_rank, flex_peak_rank, peak_is_all_time, is_captain
+        )
+        SELECT
+          id, team_id, riot_id, role,
+          CASE WHEN rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE rank END,
+          profile_url, created_at,
+          custom_points,
+          CASE WHEN peak_rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE peak_rank END,
+          CASE WHEN flex_rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE flex_rank END,
+          CASE WHEN flex_peak_rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE flex_peak_rank END,
+          COALESCE(peak_is_all_time, 0),
+          COALESCE(is_captain, 0)
+        FROM players;
+        DROP TABLE players;
+        ALTER TABLE players_new RENAME TO players;
+      `);
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON");
+    }
   }
 
   const matchCols = (
@@ -618,8 +676,19 @@ export function getSettings(): TournamentSettings {
   let parsedRankPoints: RankPointsMap = { ...DEFAULT_RANK_POINTS };
   if (row.rank_points_json) {
     try {
-      const parsed = JSON.parse(row.rank_points_json) as Partial<RankPointsMap>;
+      const parsed = JSON.parse(row.rank_points_json) as Partial<RankPointsMap> & {
+        DIAMOND?: number;
+      };
       parsedRankPoints = { ...DEFAULT_RANK_POINTS, ...parsed };
+      if (parsed.DIAMOND_4_3 === undefined && typeof parsed.DIAMOND === "number") {
+        parsedRankPoints.DIAMOND_4_3 = parsed.DIAMOND;
+      }
+      if (parsed.DIAMOND_2_1 === undefined && typeof parsed.DIAMOND === "number") {
+        parsedRankPoints.DIAMOND_2_1 = Math.max(
+          DEFAULT_RANK_POINTS.DIAMOND_2_1,
+          Math.round((parsed.DIAMOND + 0.5) * 100) / 100
+        );
+      }
     } catch {
       parsedRankPoints = { ...DEFAULT_RANK_POINTS };
     }
@@ -1127,14 +1196,16 @@ export function importFullBackup(
       teamIdMap.set(t.id, newTeamId);
 
       for (const p of t.players ?? []) {
+        const normRank = (r?: string | null) =>
+          r === "DIAMOND" ? "DIAMOND_4_3" : r ?? null;
         insertPlayer.run(
           newTeamId,
           p.riot_id,
           p.role,
-          p.rank,
-          p.peak_rank ?? null,
-          p.flex_rank ?? null,
-          p.flex_peak_rank ?? null,
+          normRank(p.rank) || "UNRANKED",
+          normRank(p.peak_rank),
+          normRank(p.flex_rank),
+          normRank(p.flex_peak_rank),
           p.peak_is_all_time ? 1 : 0,
           p.is_captain ? 1 : 0,
           p.profile_url || "",
