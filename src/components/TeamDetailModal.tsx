@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { AlertCircle, AlertTriangle, ExternalLink, Users, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, Crown, ExternalLink, Users, X } from "lucide-react";
 import type { Team, TournamentSettings } from "@/lib/types";
 import { formatPoints, getTeamEloStatus } from "@/lib/constants";
 import { RoleIcon } from "./RoleIcon";
@@ -160,15 +160,36 @@ export function TeamDetailModal({ team, settings, onClose }: TeamDetailModalProp
               {team.players.map((player) => (
                 <div
                   key={player.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-700/60 bg-slate-900/55 px-4 py-3 transition hover:border-[#C89B3C]/40 sm:flex-row sm:items-center"
+                  className={`flex flex-col justify-between gap-3 rounded-xl border px-4 py-3 transition sm:flex-row sm:items-center ${
+                    player.is_captain
+                      ? "border-[#C89B3C]/65 bg-gradient-to-r from-[#C89B3C]/12 via-slate-900/65 to-slate-900/55 shadow-[0_0_20px_-10px_rgba(200,155,60,0.65)] hover:border-[#F0C75E]/80"
+                      : "border-slate-700/60 bg-slate-900/55 hover:border-[#C89B3C]/40"
+                  }`}
                 >
                   <div className="flex items-center gap-3.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#C89B3C]/30 bg-[#091428]/90">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-[#091428]/90 ${
+                        player.is_captain
+                          ? "border-[#F0C75E]/60 shadow-[0_0_12px_-3px_rgba(200,155,60,0.6)]"
+                          : "border-[#C89B3C]/30"
+                      }`}
+                    >
                       <RoleIcon role={player.role} className="h-5 w-5" />
                     </div>
                     <div>
-                      <div className="font-semibold text-slate-100">
-                        {player.riot_id}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-100">
+                          {player.riot_id}
+                        </span>
+                        {player.is_captain && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full border border-[#F0C75E]/55 bg-[#C89B3C]/20 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#F7DC88] uppercase shadow-[0_0_10px_-3px_rgba(200,155,60,0.7)]"
+                            title="Kapitán týmu"
+                          >
+                            <Crown className="h-3 w-3 text-[#F0C75E]" />
+                            Kapitán
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5">
                         <RoleIcon role={player.role} className="h-3.5 w-3.5" showLabel />

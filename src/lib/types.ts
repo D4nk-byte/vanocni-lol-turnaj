@@ -100,6 +100,7 @@ export interface Player {
   flex_rank?: PlayerRank | null;
   flex_peak_rank?: PlayerRank | null;
   peak_is_all_time?: boolean;
+  is_captain?: boolean;
   profile_url: string;
   custom_points: number | null;
   created_at: string;

@@ -84,6 +84,10 @@ export async function PATCH(
         typeof body?.peak_is_all_time === "boolean"
           ? body.peak_is_all_time
           : undefined,
+      is_captain:
+        typeof body?.is_captain === "boolean"
+          ? body.is_captain
+          : undefined,
       profile_url:
         body?.profile_url !== undefined
           ? sanitizeProfileUrl(body.profile_url)

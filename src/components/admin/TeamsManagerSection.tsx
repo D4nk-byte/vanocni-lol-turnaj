@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Crown,
   Edit3,
   ExternalLink,
   Loader2,
@@ -261,6 +262,25 @@ export function TeamsManagerSection({
     setEditingPlayerId(null);
     await onReload();
     showToast("Hráč byl upraven.");
+  }
+
+  async function handleToggleCaptain(player: Player) {
+    const nextCaptain = !player.is_captain;
+    const res = await fetch(`/api/players/${player.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_captain: nextCaptain }),
+    });
+    if (!res.ok) {
+      showToast("Nepodařilo se změnit kapitána týmu.", "error");
+      return;
+    }
+    await onReload();
+    showToast(
+      nextCaptain
+        ? `${player.riot_id} je nyní kapitán týmu.`
+        : `${player.riot_id} už není kapitán týmu.`
+    );
   }
 
   async function handleDeletePlayer(player: Player) {
@@ -820,7 +840,11 @@ export function TeamsManagerSection({
                           return (
                             <div
                               key={player.id}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/65 px-3.5 py-2.5"
+                              className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 ${
+                                player.is_captain
+                                  ? "border-[#C89B3C]/60 bg-[#C89B3C]/10"
+                                  : "border-slate-800 bg-slate-900/65"
+                              }`}
                             >
                               <div className="flex items-center gap-3">
                                 <RoleIcon
@@ -831,6 +855,12 @@ export function TeamsManagerSection({
                                 <span className="font-semibold text-slate-100">
                                   {player.riot_id}
                                 </span>
+                                {player.is_captain && (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F0C75E]/55 bg-[#C89B3C]/20 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#F7DC88] uppercase">
+                                    <Crown className="h-3 w-3 text-[#F0C75E]" />
+                                    Kapitán
+                                  </span>
+                                )}
                                 <RankBadge rank={player.rank} compact />
                                 {player.peak_rank &&
                                   player.peak_rank !== player.rank && (
@@ -856,6 +886,22 @@ export function TeamsManagerSection({
                               </div>
 
                               <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleCaptain(player)}
+                                  className={`rounded-lg border p-1.5 transition ${
+                                    player.is_captain
+                                      ? "border-[#F0C75E]/70 bg-[#C89B3C]/25 text-[#F7DC88] hover:bg-[#C89B3C]/35"
+                                      : "border-slate-700 text-slate-400 hover:border-[#C89B3C]/50 hover:text-[#F7DC88]"
+                                  }`}
+                                  title={
+                                    player.is_captain
+                                      ? "Odebrat roli kapitána"
+                                      : "Označit jako kapitána týmu"
+                                  }
+                                >
+                                  <Crown className="h-3.5 w-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   disabled={lookingUpPlayerId === player.id}

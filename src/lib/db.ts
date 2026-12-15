@@ -272,6 +272,11 @@ function initSchema(db: DatabaseSync) {
       "ALTER TABLE players ADD COLUMN peak_is_all_time INTEGER NOT NULL DEFAULT 0"
     );
   }
+  if (!playerCols.includes("is_captain")) {
+    db.exec(
+      "ALTER TABLE players ADD COLUMN is_captain INTEGER NOT NULL DEFAULT 0"
+    );
+  }
 
   const matchCols = (
     db.prepare("PRAGMA table_info(matches)").all() as { name: string }[]
@@ -742,10 +747,14 @@ export function getTeamsWithPlayers(): Team[] {
     db.prepare("SELECT * FROM teams ORDER BY seed_order ASC, id ASC").all()
   );
   const playerRows = toPlainArray<
-    Omit<Player, "peak_is_all_time"> & { peak_is_all_time?: number }
+    Omit<Player, "peak_is_all_time" | "is_captain"> & {
+      peak_is_all_time?: number;
+      is_captain?: number;
+    }
   >(db.prepare("SELECT * FROM players ORDER BY id ASC").all()).map((p) => ({
     ...p,
     peak_is_all_time: Boolean(p.peak_is_all_time),
+    is_captain: Boolean(p.is_captain),
   }));
 
   const playersByTeam = new Map<number, Player[]>();
@@ -1082,8 +1091,8 @@ export function importFullBackup(
        VALUES (?, ?, ?, ?, ?, ?)`
     );
     const insertPlayer = db.prepare(
-      `INSERT INTO players (team_id, riot_id, role, rank, peak_rank, flex_rank, flex_peak_rank, peak_is_all_time, profile_url, custom_points, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO players (team_id, riot_id, role, rank, peak_rank, flex_rank, flex_peak_rank, peak_is_all_time, is_captain, profile_url, custom_points, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
 
     for (const t of backup.teams ?? []) {
@@ -1108,6 +1117,7 @@ export function importFullBackup(
           p.flex_rank ?? null,
           p.flex_peak_rank ?? null,
           p.peak_is_all_time ? 1 : 0,
+          p.is_captain ? 1 : 0,
           p.profile_url || "",
           p.custom_points ?? null,
           p.created_at || now
@@ -1294,12 +1304,16 @@ export function updateTeam(
   );
 
   const players = toPlainArray<
-    Omit<Player, "peak_is_all_time"> & { peak_is_all_time?: number }
+    Omit<Player, "peak_is_all_time" | "is_captain"> & {
+      peak_is_all_time?: number;
+      is_captain?: number;
+    }
   >(
     db.prepare("SELECT * FROM players WHERE team_id = ? ORDER BY id ASC").all(id)
   ).map((p) => ({
     ...p,
     peak_is_all_time: Boolean(p.peak_is_all_time),
+    is_captain: Boolean(p.is_captain),
   }));
   players.sort((a, b) => (ROLE_ORDER[a.role] ?? 99) - (ROLE_ORDER[b.role] ?? 99));
 
@@ -1326,6 +1340,7 @@ export function createPlayer(input: {
   flex_rank?: PlayerRank | null;
   flex_peak_rank?: PlayerRank | null;
   peak_is_all_time?: boolean;
+  is_captain?: boolean;
   profile_url?: string;
   custom_points?: number | null;
 }): Player {
@@ -1338,10 +1353,16 @@ export function createPlayer(input: {
       ? input.custom_points
       : null;
 
+  if (input.is_captain) {
+    db.prepare("UPDATE players SET is_captain = 0 WHERE team_id = ?").run(
+      input.team_id
+    );
+  }
+
   const result = db
     .prepare(
-      `INSERT INTO players (team_id, riot_id, role, rank, peak_rank, flex_rank, flex_peak_rank, peak_is_all_time, profile_url, custom_points, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO players (team_id, riot_id, role, rank, peak_rank, flex_rank, flex_peak_rank, peak_is_all_time, is_captain, profile_url, custom_points, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.team_id,
@@ -1352,16 +1373,26 @@ export function createPlayer(input: {
       input.flex_rank ?? null,
       input.flex_peak_rank ?? null,
       input.peak_is_all_time ? 1 : 0,
+      input.is_captain ? 1 : 0,
       input.profile_url?.trim() || "",
       customPts,
       now
     );
 
   scheduleCloudSync();
-  const row = toPlain<Omit<Player, "peak_is_all_time"> & { peak_is_all_time?: number }>(
+  const row = toPlain<
+    Omit<Player, "peak_is_all_time" | "is_captain"> & {
+      peak_is_all_time?: number;
+      is_captain?: number;
+    }
+  >(
     db.prepare("SELECT * FROM players WHERE id = ?").get(Number(result.lastInsertRowid))
   );
-  return { ...row, peak_is_all_time: Boolean(row.peak_is_all_time) };
+  return {
+    ...row,
+    peak_is_all_time: Boolean(row.peak_is_all_time),
+    is_captain: Boolean(row.is_captain),
+  };
 }
 
 export function updatePlayer(
@@ -1374,6 +1405,7 @@ export function updatePlayer(
     flex_rank?: PlayerRank | null;
     flex_peak_rank?: PlayerRank | null;
     peak_is_all_time?: boolean;
+    is_captain?: boolean;
     profile_url?: string;
     custom_points?: number | null;
   }
@@ -1381,7 +1413,12 @@ export function updatePlayer(
   const db = getDb();
   const rawExisting = db.prepare("SELECT * FROM players WHERE id = ?").get(id);
   if (!rawExisting) return null;
-  const existing = toPlain<Omit<Player, "peak_is_all_time"> & { peak_is_all_time?: number }>(rawExisting);
+  const existing = toPlain<
+    Omit<Player, "peak_is_all_time" | "is_captain"> & {
+      peak_is_all_time?: number;
+      is_captain?: number;
+    }
+  >(rawExisting);
 
   const nextCustomPoints =
     input.custom_points === undefined
@@ -1408,10 +1445,22 @@ export function updatePlayer(
       : input.peak_is_all_time
       ? 1
       : 0;
+  const nextIsCaptain =
+    input.is_captain === undefined
+      ? existing.is_captain ?? 0
+      : input.is_captain
+      ? 1
+      : 0;
+
+  if (input.is_captain === true) {
+    db.prepare(
+      "UPDATE players SET is_captain = 0 WHERE team_id = ? AND id != ?"
+    ).run(existing.team_id, id);
+  }
 
   db.prepare(
     `UPDATE players
-     SET riot_id = ?, role = ?, rank = ?, peak_rank = ?, flex_rank = ?, flex_peak_rank = ?, peak_is_all_time = ?, profile_url = ?, custom_points = ?
+     SET riot_id = ?, role = ?, rank = ?, peak_rank = ?, flex_rank = ?, flex_peak_rank = ?, peak_is_all_time = ?, is_captain = ?, profile_url = ?, custom_points = ?
      WHERE id = ?`
   ).run(
     input.riot_id !== undefined ? input.riot_id.trim() : existing.riot_id,
@@ -1421,6 +1470,7 @@ export function updatePlayer(
     nextFlexRank,
     nextFlexPeakRank,
     nextPeakIsAllTime,
+    nextIsCaptain,
     input.profile_url !== undefined
       ? input.profile_url.trim()
       : existing.profile_url,
@@ -1429,10 +1479,17 @@ export function updatePlayer(
   );
 
   scheduleCloudSync();
-  const row = toPlain<Omit<Player, "peak_is_all_time"> & { peak_is_all_time?: number }>(
-    db.prepare("SELECT * FROM players WHERE id = ?").get(id)
-  );
-  return { ...row, peak_is_all_time: Boolean(row.peak_is_all_time) };
+  const row = toPlain<
+    Omit<Player, "peak_is_all_time" | "is_captain"> & {
+      peak_is_all_time?: number;
+      is_captain?: number;
+    }
+  >(db.prepare("SELECT * FROM players WHERE id = ?").get(id));
+  return {
+    ...row,
+    peak_is_all_time: Boolean(row.peak_is_all_time),
+    is_captain: Boolean(row.is_captain),
+  };
 }
 
 export function deletePlayer(id: number): boolean {

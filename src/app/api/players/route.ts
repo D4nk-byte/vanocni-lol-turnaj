@@ -72,6 +72,7 @@ export async function POST(request: NextRequest) {
       flex_rank: flexRank,
       flex_peak_rank: flexPeakRank,
       peak_is_all_time: Boolean(body?.peak_is_all_time),
+      is_captain: Boolean(body?.is_captain),
       profile_url: sanitizeProfileUrl(body?.profile_url),
       custom_points: Number.isFinite(customPoints) ? customPoints : null,
     });
