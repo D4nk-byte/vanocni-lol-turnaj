@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Calculator, Info, Snowflake, Trophy } from "lucide-react";
+import { BookOpen, Info, Snowflake, Trophy } from "lucide-react";
 import type { PublicTextsMap } from "@/lib/types";
 import { DEFAULT_PUBLIC_TEXTS } from "@/lib/constants";
 import { EditableText } from "./EditableText";
 
 interface PublicNavBarProps {
-  active: "home" | "informace" | "pravidla" | "team-checker";
+  active: "home" | "informace" | "pravidla";
   tournamentName: string;
   texts?: Partial<PublicTextsMap>;
   editable?: boolean;
@@ -36,7 +36,7 @@ export function PublicNavBar({
   const navItems: {
     key: PublicNavBarProps["active"];
     href: string;
-    textKey: "nav_home" | "nav_informace" | "nav_pravidla" | "nav_team_checker";
+    textKey: "nav_home" | "nav_informace" | "nav_pravidla";
     icon: React.ReactNode;
   }[] = [
     {
@@ -56,12 +56,6 @@ export function PublicNavBar({
       href: "/pravidla",
       textKey: "nav_pravidla",
       icon: <BookOpen className="h-4 w-4" />,
-    },
-    {
-      key: "team-checker",
-      href: "/team-checker",
-      textKey: "nav_team_checker",
-      icon: <Calculator className="h-4 w-4" />,
     },
   ];
 
