@@ -119,12 +119,28 @@ export const PLAYER_RANKS: RankMeta[] = [
     dotColor: "#60A5FA",
   },
   {
-    value: "MASTER",
-    label: "Master",
+    value: "MASTER_0_99",
+    label: "Master 0–99 LP",
     bgClass: "bg-purple-950/85",
     textClass: "text-purple-200",
     borderClass: "border-purple-400/70",
     dotColor: "#C084FC",
+  },
+  {
+    value: "MASTER_100_299",
+    label: "Master 100–299 LP",
+    bgClass: "bg-fuchsia-950/85",
+    textClass: "text-fuchsia-200",
+    borderClass: "border-fuchsia-400/75",
+    dotColor: "#E879F9",
+  },
+  {
+    value: "MASTER_300_499",
+    label: "Master 300–499 LP",
+    bgClass: "bg-pink-950/85",
+    textClass: "text-pink-200",
+    borderClass: "border-pink-400/80",
+    dotColor: "#F472B6",
   },
   {
     value: "GRANDMASTER",
@@ -202,8 +218,10 @@ export const DEFAULT_RANK_POINTS: RankPointsMap = {
   EMERALD: 6.0,
   DIAMOND_4_3: 7.0,
   DIAMOND_2_1: 8.0,
-  MASTER: 8.5,
-  GRANDMASTER: 9.5,
+  MASTER_0_99: 9.0,
+  MASTER_100_299: 10.5,
+  MASTER_300_499: 12.0,
+  GRANDMASTER: 30.0,
   CHALLENGER: 10.5,
 };
 

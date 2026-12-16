@@ -23,7 +23,9 @@ export type PlayerRank =
   | "EMERALD"
   | "DIAMOND_4_3"
   | "DIAMOND_2_1"
-  | "MASTER"
+  | "MASTER_0_99"
+  | "MASTER_100_299"
+  | "MASTER_300_499"
   | "GRANDMASTER"
   | "CHALLENGER";
 

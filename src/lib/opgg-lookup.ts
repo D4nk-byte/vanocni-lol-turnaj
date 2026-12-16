@@ -10,17 +10,40 @@ const RANK_ORDER: Record<PlayerRank, number> = {
   EMERALD: 6,
   DIAMOND_4_3: 7,
   DIAMOND_2_1: 8,
-  MASTER: 9,
-  GRANDMASTER: 10,
-  CHALLENGER: 11,
+  MASTER_0_99: 9,
+  MASTER_100_299: 10,
+  MASTER_300_499: 11,
+  GRANDMASTER: 12,
+  CHALLENGER: 13,
 };
 
 const VALID_RANKS = new Set<string>(Object.keys(RANK_ORDER));
 
-function normalizeRank(raw: string | undefined | null): PlayerRank | null {
+function masterTierFromLp(lp?: number | null): PlayerRank {
+  if (typeof lp === "number" && Number.isFinite(lp)) {
+    if (lp >= 300) return "MASTER_300_499";
+    if (lp >= 100) return "MASTER_100_299";
+  }
+  return "MASTER_0_99";
+}
+
+function normalizeRank(
+  raw: string | undefined | null,
+  lp?: number | null
+): PlayerRank | null {
   if (!raw) return null;
   const cleaned = raw.trim().toUpperCase();
   if (!cleaned) return null;
+
+  // Handle Master with optional LP (e.g. "MASTER", "MASTER 250LP", "MASTER_100_299")
+  if (cleaned === "MASTER_300_499") return "MASTER_300_499";
+  if (cleaned === "MASTER_100_299") return "MASTER_100_299";
+  if (cleaned === "MASTER_0_99") return "MASTER_0_99";
+  if (cleaned.startsWith("MASTER")) {
+    const inlineLpMatch = cleaned.match(/(\d+)\s*LP/);
+    const parsedLp = inlineLpMatch ? Number(inlineLpMatch[1]) : lp;
+    return masterTierFromLp(parsedLp);
+  }
 
   // Handle Diamond with division: "Diamond 1", "Diamond 2", "Diamond II", "D1", "D2", "DIAMOND_2_1", etc.
   const diaMatch = cleaned.match(
@@ -112,9 +135,22 @@ function parseQueueSection(
     ),
   ];
 
+  function extractNearbyLp(pos: number): number | null {
+    const slice = headerPart.slice(pos, pos + 260);
+    const lpMatch =
+      slice.match(/"children":\[(\d+)," LP"\]/i) ??
+      slice.match(/"children":"(\d+)\s*LP"/i) ??
+      slice.match(/\b(\d{1,4})\s*LP\b/i);
+    return lpMatch ? Number(lpMatch[1]) : null;
+  }
+
   let current: PlayerRank = "UNRANKED";
   if (rankTokens.length > 0) {
-    const first = normalizeRank(rankTokens[0][1]);
+    const lp =
+      rankTokens[0].index !== undefined
+        ? extractNearbyLp(rankTokens[0].index)
+        : null;
+    const first = normalizeRank(rankTokens[0][1], lp);
     if (first) current = first;
   }
   // Fallback to SEO hint only if header didn't yield a rank
@@ -129,7 +165,8 @@ function parseQueueSection(
     let beforeTop: PlayerRank | null = null;
     for (const rt of rankTokens) {
       if (rt.index !== undefined && rt.index < topTierIdx) {
-        const norm = normalizeRank(rt[1]);
+        const lp = extractNearbyLp(rt.index);
+        const norm = normalizeRank(rt[1], lp);
         if (norm && norm !== "UNRANKED") beforeTop = norm;
       }
     }
@@ -146,13 +183,22 @@ function parseQueueSection(
   let allTimePeak: PlayerRank = currentSeasonTop;
   let hasWindowGames = current !== "UNRANKED" || currentSeasonTop !== "UNRANKED";
 
+  function parseEntryInfo(rawObj: string): PlayerRank | null {
+    const tierM = rawObj.match(/"tier":"([^"]*)"/);
+    const valM = rawObj.match(/"value":"([^"]*)"/);
+    const lpM = rawObj.match(/"lp":"?(\d+)"?/);
+    const lp = lpM ? Number(lpM[1]) : null;
+    // Prefer "tier" (which includes division like "diamond 2") over "value" ("DIAMOND")
+    return normalizeRank(tierM?.[1], lp) ?? normalizeRank(valM?.[1], lp);
+  }
+
   if (blockMatch?.[1]) {
     for (const m of blockMatch[1].matchAll(
-      /"season":"([^"]+)","rank_entries":\{"high_rank_info":\{"tier":"([^"]*)","value":"([^"]*)"[^}]*\},"rank_info":\{"tier":"([^"]*)","value":"([^"]*)"/g
+      /"season":"([^"]+)","rank_entries":\{"high_rank_info":\{([^}]*)\},"rank_info":\{([^}]*)\}/g
     )) {
       const seasonLabel = m[1].trim();
-      const highVal = normalizeRank(m[3]) ?? normalizeRank(m[2]);
-      const endVal = normalizeRank(m[5]) ?? normalizeRank(m[4]);
+      const highVal = parseEntryInfo(m[2]);
+      const endVal = parseEntryInfo(m[3]);
       const seasonBest = higherRank(highVal ?? "UNRANKED", endVal);
 
       if (seasonBest !== "UNRANKED") {

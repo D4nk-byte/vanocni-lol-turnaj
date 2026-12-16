@@ -168,7 +168,10 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
 
   const masterCount = slots.filter((s) =>
     [s.rank, s.peak_rank, s.flex_rank, s.flex_peak_rank].some(
-      (r) => r === "MASTER"
+      (r) =>
+        r === "MASTER_0_99" ||
+        r === "MASTER_100_299" ||
+        r === "MASTER_300_499"
     )
   ).length;
 
@@ -623,7 +626,10 @@ export function TeamCheckerClient({ settings }: TeamCheckerClientProps) {
                 r.value === "GRANDMASTER" ||
                 r.value === "CHALLENGER" ||
                 pts >= 900;
-              const isMaster = r.value === "MASTER";
+              const isMaster =
+                r.value === "MASTER_0_99" ||
+                r.value === "MASTER_100_299" ||
+                r.value === "MASTER_300_499";
               return (
                 <div
                   key={r.value}

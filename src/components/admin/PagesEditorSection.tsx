@@ -343,6 +343,15 @@ export function PagesEditorSection({
                     <option value="[body:Dia12]" className="bg-slate-900 text-white">
                       [body:Dia12] – Body Diamond II–I
                     </option>
+                    <option value="[body:Master_0_99]" className="bg-slate-900 text-white">
+                      [body:Master_0_99] – Body Master 0–99 LP
+                    </option>
+                    <option value="[body:Master_100_299]" className="bg-slate-900 text-white">
+                      [body:Master_100_299] – Body Master 100–299 LP
+                    </option>
+                    <option value="[body:Master_300_499]" className="bg-slate-900 text-white">
+                      [body:Master_300_499] – Body Master 300–499 LP
+                    </option>
                   </select>
                   <button
                     type="button"

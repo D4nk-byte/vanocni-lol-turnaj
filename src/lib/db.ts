@@ -84,7 +84,9 @@ function initSchema(db: DatabaseSync) {
       role TEXT NOT NULL CHECK (role IN ('TOP', 'JUNGLE', 'MID', 'ADC', 'SUPPORT', 'SUB')),
       rank TEXT NOT NULL CHECK (rank IN (
         'UNRANKED', 'IRON', 'BRONZE', 'SILVER', 'GOLD',
-        'PLATINUM', 'EMERALD', 'DIAMOND_4_3', 'DIAMOND_2_1', 'MASTER', 'GRANDMASTER', 'CHALLENGER'
+        'PLATINUM', 'EMERALD', 'DIAMOND_4_3', 'DIAMOND_2_1',
+        'MASTER_0_99', 'MASTER_100_299', 'MASTER_300_499',
+        'GRANDMASTER', 'CHALLENGER'
       )),
       profile_url TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
@@ -283,14 +285,18 @@ function initSchema(db: DatabaseSync) {
     );
   }
 
-  // Migrate players CHECK constraint to replace 'DIAMOND' with 'DIAMOND_4_3' & 'DIAMOND_2_1'
+  // Migrate players CHECK constraint to include split Diamond & Master tiers
   const playersTableRow = db
     .prepare(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'players'"
     )
     .get() as { sql?: string } | undefined;
 
-  if (playersTableRow?.sql && !playersTableRow.sql.includes("DIAMOND_4_3")) {
+  if (
+    playersTableRow?.sql &&
+    (!playersTableRow.sql.includes("DIAMOND_4_3") ||
+      !playersTableRow.sql.includes("MASTER_0_99"))
+  ) {
     db.exec("PRAGMA foreign_keys = OFF");
     db.exec("BEGIN");
     try {
@@ -302,7 +308,9 @@ function initSchema(db: DatabaseSync) {
           role TEXT NOT NULL CHECK (role IN ('TOP', 'JUNGLE', 'MID', 'ADC', 'SUPPORT', 'SUB')),
           rank TEXT NOT NULL CHECK (rank IN (
             'UNRANKED', 'IRON', 'BRONZE', 'SILVER', 'GOLD',
-            'PLATINUM', 'EMERALD', 'DIAMOND_4_3', 'DIAMOND_2_1', 'MASTER', 'GRANDMASTER', 'CHALLENGER'
+            'PLATINUM', 'EMERALD', 'DIAMOND_4_3', 'DIAMOND_2_1',
+            'MASTER_0_99', 'MASTER_100_299', 'MASTER_300_499',
+            'GRANDMASTER', 'CHALLENGER'
           )),
           profile_url TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL,
@@ -320,12 +328,12 @@ function initSchema(db: DatabaseSync) {
         )
         SELECT
           id, team_id, riot_id, role,
-          CASE WHEN rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE rank END,
+          CASE WHEN rank = 'DIAMOND' THEN 'DIAMOND_4_3' WHEN rank = 'MASTER' THEN 'MASTER_0_99' ELSE rank END,
           profile_url, created_at,
           custom_points,
-          CASE WHEN peak_rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE peak_rank END,
-          CASE WHEN flex_rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE flex_rank END,
-          CASE WHEN flex_peak_rank = 'DIAMOND' THEN 'DIAMOND_4_3' ELSE flex_peak_rank END,
+          CASE WHEN peak_rank = 'DIAMOND' THEN 'DIAMOND_4_3' WHEN peak_rank = 'MASTER' THEN 'MASTER_0_99' ELSE peak_rank END,
+          CASE WHEN flex_rank = 'DIAMOND' THEN 'DIAMOND_4_3' WHEN flex_rank = 'MASTER' THEN 'MASTER_0_99' ELSE flex_rank END,
+          CASE WHEN flex_peak_rank = 'DIAMOND' THEN 'DIAMOND_4_3' WHEN flex_peak_rank = 'MASTER' THEN 'MASTER_0_99' ELSE flex_peak_rank END,
           COALESCE(peak_is_all_time, 0),
           COALESCE(is_captain, 0)
         FROM players;
@@ -678,6 +686,7 @@ export function getSettings(): TournamentSettings {
     try {
       const parsed = JSON.parse(row.rank_points_json) as Partial<RankPointsMap> & {
         DIAMOND?: number;
+        MASTER?: number;
       };
       parsedRankPoints = { ...DEFAULT_RANK_POINTS, ...parsed };
       if (parsed.DIAMOND_4_3 === undefined && typeof parsed.DIAMOND === "number") {
@@ -688,6 +697,9 @@ export function getSettings(): TournamentSettings {
           DEFAULT_RANK_POINTS.DIAMOND_2_1,
           Math.round((parsed.DIAMOND + 0.5) * 100) / 100
         );
+      }
+      if (parsed.MASTER_0_99 === undefined && typeof parsed.MASTER === "number") {
+        parsedRankPoints.MASTER_0_99 = parsed.MASTER;
       }
     } catch {
       parsedRankPoints = { ...DEFAULT_RANK_POINTS };
@@ -1197,7 +1209,11 @@ export function importFullBackup(
 
       for (const p of t.players ?? []) {
         const normRank = (r?: string | null) =>
-          r === "DIAMOND" ? "DIAMOND_4_3" : r ?? null;
+          r === "DIAMOND"
+            ? "DIAMOND_4_3"
+            : r === "MASTER"
+            ? "MASTER_0_99"
+            : r ?? null;
         insertPlayer.run(
           newTeamId,
           p.riot_id,

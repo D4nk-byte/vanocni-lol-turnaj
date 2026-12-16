@@ -447,6 +447,15 @@ function resolveRankAlias(raw: string): PlayerRank | null {
   ) {
     return "DIAMOND_2_1";
   }
+  if (key === "MASTER" || key === "MASTER0" || key === "MASTER0_99" || key === "M0") {
+    return "MASTER_0_99";
+  }
+  if (key === "MASTER100" || key === "MASTER100_299" || key === "M100") {
+    return "MASTER_100_299";
+  }
+  if (key === "MASTER300" || key === "MASTER300_499" || key === "M300") {
+    return "MASTER_300_499";
+  }
   return null;
 }
 
