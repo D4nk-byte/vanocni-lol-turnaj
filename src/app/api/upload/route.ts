@@ -9,8 +9,6 @@ const ALLOWED_TYPES = new Set<string>([
   "image/svg+xml",
 ]);
 
-const MAX_BYTES = 512 * 1024; // 512 KB (stored as persistent base64 data URI so it survives cloud restarts!)
-
 export async function POST(request: NextRequest) {
   const denied = await requireAdminApi();
   if (denied) return denied;
@@ -29,13 +27,6 @@ export async function POST(request: NextRequest) {
     if (!ALLOWED_TYPES.has(file.type)) {
       return NextResponse.json(
         { error: "Podporované formáty jsou PNG, JPG, WEBP, GIF a SVG." },
-        { status: 400 }
-      );
-    }
-
-    if (file.size > MAX_BYTES) {
-      return NextResponse.json(
-        { error: "Obrázek je příliš velký (maximum pro ikonku je 512 KB)." },
         { status: 400 }
       );
     }
