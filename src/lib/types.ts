@@ -1,6 +1,7 @@
 export type TournamentMode = "LOCK_IN" | "PRE_TOURNAMENT" | "LIVE";
 
 export type BracketFormat =
+  | "THREE_STEPS"
   | "VANOCNI_PLAYOFF"
   | "SINGLE_ELIMINATION"
   | "DOUBLE_ELIMINATION"

@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Clock, Crown, Radio, Swords, Trophy } from "lucide-react";
-import type { Match, PublicTextsMap, Team } from "@/lib/types";
+import type { BracketFormat, Match, PublicTextsMap, Team } from "@/lib/types";
 import {
   DEFAULT_PUBLIC_TEXTS,
   getRoundLabel,
@@ -11,10 +11,12 @@ import {
 import { TeamAvatar } from "./TeamAvatar";
 import { EditableText } from "./EditableText";
 import { BracketConnectors } from "./BracketConnectors";
+import { ThreeStepsBracketView } from "./ThreeStepsBracketView";
 
 interface BracketViewProps {
   matches: Match[];
   teams: Team[];
+  bracketFormat?: BracketFormat;
   onSelectTeam: (team: Team) => void;
   texts?: PublicTextsMap;
   editable?: boolean;
@@ -24,6 +26,7 @@ interface BracketViewProps {
 export function BracketView({
   matches,
   teams,
+  bracketFormat,
   onSelectTeam,
   texts = DEFAULT_PUBLIC_TEXTS,
   editable = false,
@@ -51,6 +54,16 @@ export function BracketView({
           />
         </p>
       </div>
+    );
+  }
+
+  if (bracketFormat === "THREE_STEPS") {
+    return (
+      <ThreeStepsBracketView
+        matches={matches}
+        teams={teams}
+        onSelectTeam={onSelectTeam}
+      />
     );
   }
 

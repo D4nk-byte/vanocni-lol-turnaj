@@ -44,6 +44,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const validFormats = new Set([
+      "THREE_STEPS",
       "VANOCNI_PLAYOFF",
       "SINGLE_ELIMINATION",
       "DOUBLE_ELIMINATION",

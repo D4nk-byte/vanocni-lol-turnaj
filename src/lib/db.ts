@@ -1857,6 +1857,7 @@ export function generateBracket(options: {
   }
 
   const isTemplate =
+    format === "THREE_STEPS" ||
     format === "VANOCNI_PLAYOFF" ||
     (typeof options.bracketSize === "number" &&
       [4, 8, 16].includes(options.bracketSize));
@@ -1895,7 +1896,369 @@ export function generateBracket(options: {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 'SCHEDULED', NULL, ?, ?, ?, ?, '', ?)`
     );
 
-    if (format === "VANOCNI_PLAYOFF") {
+    if (format === "THREE_STEPS") {
+      // 3 STEPS — 8 teams / 21 matches / BO1 (configurable)
+      // 01 ROZŘAZENÍ (GROUP, rounds 1-2): 2 pods of 4 teams (LOS 1/3 and LOS 2/4)
+      // 02 PLAY-OFF (UPPER = Skupina A, LOWER = Skupina B, rounds 3-5): 2 GSL groups of 5 matches each
+      // 03 TOP 4 (FINAL, rounds 6-7): Semifinále 1 (A1 vs B2), Semifinále 2 (B1 vs A2), Finále
+      const teamAt = (idx0: number) => orderedIds[idx0] ?? null;
+
+      // 03 TOP 4 (FINAL)
+      const finalId = Number(
+        insertMatch.run(
+          7,
+          0,
+          "Finále",
+          "FINAL",
+          finalBo,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      const sf1Id = Number(
+        insertMatch.run(
+          6,
+          0,
+          "Semifinále 1",
+          "FINAL",
+          defaultBo,
+          null,
+          null,
+          finalId,
+          1,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      const sf2Id = Number(
+        insertMatch.run(
+          6,
+          1,
+          "Semifinále 2",
+          "FINAL",
+          defaultBo,
+          null,
+          null,
+          finalId,
+          2,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      // 02 PLAY-OFF — SKUPINA A (UPPER)
+      const aDeciderId = Number(
+        insertMatch.run(
+          5,
+          0,
+          "Skupina A – O druhé místo",
+          "UPPER",
+          defaultBo,
+          null,
+          null,
+          sf2Id,
+          2,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      const aSeed1Id = Number(
+        insertMatch.run(
+          4,
+          0,
+          "Skupina A – O první seed",
+          "UPPER",
+          defaultBo,
+          null,
+          null,
+          sf1Id,
+          1,
+          aDeciderId,
+          1,
+          now
+        ).lastInsertRowid
+      );
+
+      const aElimId = Number(
+        insertMatch.run(
+          4,
+          1,
+          "Skupina A – O přežití",
+          "UPPER",
+          defaultBo,
+          null,
+          null,
+          aDeciderId,
+          2,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      const a1Id = Number(
+        insertMatch.run(
+          3,
+          0,
+          "A I (2-0 vs. 0-2)",
+          "UPPER",
+          defaultBo,
+          null,
+          null,
+          aSeed1Id,
+          1,
+          aElimId,
+          1,
+          now
+        ).lastInsertRowid
+      );
+
+      const a2Id = Number(
+        insertMatch.run(
+          3,
+          1,
+          "A II (1-1 vs. 1-1)",
+          "UPPER",
+          defaultBo,
+          null,
+          null,
+          aSeed1Id,
+          2,
+          aElimId,
+          2,
+          now
+        ).lastInsertRowid
+      );
+
+      // 02 PLAY-OFF — SKUPINA B (LOWER)
+      const bDeciderId = Number(
+        insertMatch.run(
+          5,
+          0,
+          "Skupina B – O druhé místo",
+          "LOWER",
+          defaultBo,
+          null,
+          null,
+          sf1Id,
+          2,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      const bSeed1Id = Number(
+        insertMatch.run(
+          4,
+          0,
+          "Skupina B – O první seed",
+          "LOWER",
+          defaultBo,
+          null,
+          null,
+          sf2Id,
+          1,
+          bDeciderId,
+          1,
+          now
+        ).lastInsertRowid
+      );
+
+      const bElimId = Number(
+        insertMatch.run(
+          4,
+          1,
+          "Skupina B – O přežití",
+          "LOWER",
+          defaultBo,
+          null,
+          null,
+          bDeciderId,
+          2,
+          null,
+          null,
+          now
+        ).lastInsertRowid
+      );
+
+      const b1Id = Number(
+        insertMatch.run(
+          3,
+          0,
+          "B I (2-0 vs. 0-2)",
+          "LOWER",
+          defaultBo,
+          null,
+          null,
+          bSeed1Id,
+          1,
+          bElimId,
+          1,
+          now
+        ).lastInsertRowid
+      );
+
+      const b2Id = Number(
+        insertMatch.run(
+          3,
+          1,
+          "B II (1-1 vs. 1-1)",
+          "LOWER",
+          defaultBo,
+          null,
+          null,
+          bSeed1Id,
+          2,
+          bElimId,
+          2,
+          now
+        ).lastInsertRowid
+      );
+
+      // 01 ROZŘAZENÍ — 2. KOLO BILANCE (GROUP, round 2)
+      const pod1WinId = Number(
+        insertMatch.run(
+          2,
+          0,
+          "1-0 Vítězové (Los 1/3)",
+          "GROUP",
+          defaultBo,
+          null,
+          null,
+          a1Id,
+          1,
+          a2Id,
+          1,
+          now
+        ).lastInsertRowid
+      );
+
+      const pod1LoseId = Number(
+        insertMatch.run(
+          2,
+          1,
+          "0-1 Poražení (Los 1/3)",
+          "GROUP",
+          defaultBo,
+          null,
+          null,
+          b2Id,
+          2,
+          b1Id,
+          2,
+          now
+        ).lastInsertRowid
+      );
+
+      const pod2WinId = Number(
+        insertMatch.run(
+          2,
+          2,
+          "1-0 Vítězové (Los 2/4)",
+          "GROUP",
+          defaultBo,
+          null,
+          null,
+          b1Id,
+          1,
+          b2Id,
+          1,
+          now
+        ).lastInsertRowid
+      );
+
+      const pod2LoseId = Number(
+        insertMatch.run(
+          2,
+          3,
+          "0-1 Poražení (Los 2/4)",
+          "GROUP",
+          defaultBo,
+          null,
+          null,
+          a2Id,
+          2,
+          a1Id,
+          2,
+          now
+        ).lastInsertRowid
+      );
+
+      // 01 ROZŘAZENÍ — 1. KOLO LOS (GROUP, round 1)
+      // Pod 1: LOS 1 (team 0 vs team 1) & LOS 3 (team 2 vs team 3)
+      insertMatch.run(
+        1,
+        0,
+        "Los 1",
+        "GROUP",
+        defaultBo,
+        teamAt(0),
+        teamAt(1),
+        pod1WinId,
+        1,
+        pod1LoseId,
+        1,
+        now
+      );
+
+      insertMatch.run(
+        1,
+        1,
+        "Los 3",
+        "GROUP",
+        defaultBo,
+        teamAt(2),
+        teamAt(3),
+        pod1WinId,
+        2,
+        pod1LoseId,
+        2,
+        now
+      );
+
+      // Pod 2: LOS 2 (team 4 vs team 5) & LOS 4 (team 6 vs team 7)
+      insertMatch.run(
+        1,
+        2,
+        "Los 2",
+        "GROUP",
+        defaultBo,
+        teamAt(4),
+        teamAt(5),
+        pod2WinId,
+        1,
+        pod2LoseId,
+        1,
+        now
+      );
+
+      insertMatch.run(
+        1,
+        3,
+        "Los 4",
+        "GROUP",
+        defaultBo,
+        teamAt(6),
+        teamAt(7),
+        pod2WinId,
+        2,
+        pod2LoseId,
+        2,
+        now
+      );
+    } else if (format === "VANOCNI_PLAYOFF") {
       // Exact 8-team Christmas Playoff format from user's diagram:
       // Col 1 (16:00): P1 (tým 2 vs tým 7), P2 (tým 6 vs tým 3), O 7. místo (sk. A vs sk. B)
       // Col 2 (17:00): P3 (tým 5 vs vítěz P1), P4 (tým 1 vs vítěz P2), O 5. místo (poražený P1 vs poražený P2)

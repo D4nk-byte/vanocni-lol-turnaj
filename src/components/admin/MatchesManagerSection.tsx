@@ -35,9 +35,14 @@ interface MatchesManagerSectionProps {
 
 const FORMAT_OPTIONS: { value: BracketFormat; label: string; desc: string }[] = [
   {
+    value: "THREE_STEPS",
+    label: "3 Steps (8 týmů / 21 zápasů)",
+    desc: "01 Rozřazení (2 kola) → 02 Skupina A & B (2 výhry postup) → 03 Top 4 Semifinále & Finále.",
+  },
+  {
     value: "VANOCNI_PLAYOFF",
     label: "Vánoční Play-off (8 týmů)",
-    desc: "Přesně váš formát: P1, P2, P3, P4, Finále (BO3) + zápasy o 3., 5. a 7. místo.",
+    desc: "P1, P2, P3, P4, Finále (BO3) + zápasy o 3., 5. a 7. místo.",
   },
   {
     value: "SINGLE_ELIMINATION",
@@ -301,12 +306,18 @@ export function MatchesManagerSection({
         </div>
 
         {/* Format Selector Cards */}
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {FORMAT_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
-              onClick={() => setFormat(opt.value)}
+              onClick={() => {
+                setFormat(opt.value);
+                if (opt.value === "THREE_STEPS") {
+                  setBestOf(1);
+                  setFinalBestOf(1);
+                }
+              }}
               className={`rounded-xl border p-3.5 text-left transition ${
                 format === opt.value
                   ? "border-[#C89B3C] bg-[#C89B3C]/15"
@@ -370,7 +381,9 @@ export function MatchesManagerSection({
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4">
-            {format !== "ROUND_ROBIN" && format !== "VANOCNI_PLAYOFF" && (
+            {format !== "ROUND_ROBIN" &&
+              format !== "VANOCNI_PLAYOFF" &&
+              format !== "THREE_STEPS" && (
               <div>
                 <label className="mb-1 block text-xs font-semibold text-sky-200/80 uppercase">
                   Velikost pavouka
@@ -496,7 +509,11 @@ export function MatchesManagerSection({
         <div className="space-y-8">
           {groupMatches.length > 0 && (
             <VisualAdminBracketTree
-              title={GROUP_LABELS.GROUP}
+              title={
+                currentFormat === "THREE_STEPS"
+                  ? "01 Rozřazení (1. a 2. kolo – Los & Bilance)"
+                  : GROUP_LABELS.GROUP
+              }
               group="GROUP"
               matches={groupMatches}
               allMatches={matches}
@@ -518,7 +535,9 @@ export function MatchesManagerSection({
           {mainTreeMatches.length > 0 && (
             <VisualAdminBracketTree
               title={
-                hasLower
+                currentFormat === "THREE_STEPS"
+                  ? "02 Play-off – Skupina A (3.–5. kolo)"
+                  : hasLower
                   ? GROUP_LABELS.UPPER
                   : "Vizuální pavouk turnaje (přidávejte a propojujte zápasy)"
               }
@@ -542,7 +561,11 @@ export function MatchesManagerSection({
 
           {hasLower && (
             <VisualAdminBracketTree
-              title={GROUP_LABELS.LOWER}
+              title={
+                currentFormat === "THREE_STEPS"
+                  ? "02 Play-off – Skupina B (3.–5. kolo)"
+                  : GROUP_LABELS.LOWER
+              }
               group="LOWER"
               matches={lowerMatches}
               allMatches={matches}
@@ -563,7 +586,11 @@ export function MatchesManagerSection({
 
           {hasLower && finalMatches.length > 0 && (
             <VisualAdminBracketTree
-              title={GROUP_LABELS.FINAL}
+              title={
+                currentFormat === "THREE_STEPS"
+                  ? "03 Top 4 – Semifinále a Finále (6.–7. kolo)"
+                  : GROUP_LABELS.FINAL
+              }
               group="FINAL"
               matches={finalMatches}
               allMatches={matches}

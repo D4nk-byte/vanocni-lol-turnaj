@@ -313,6 +313,7 @@ export function PublicTournamentClient({
             <BracketView
               matches={data.matches}
               teams={data.teams}
+              bracketFormat={data.settings.bracket_format}
               onSelectTeam={(team) => setSelectedTeamId(team.id)}
               texts={texts}
               editable={isPreview}
