@@ -32,6 +32,7 @@ import { TeamAvatar } from "../TeamAvatar";
 import { RoleIcon } from "../RoleIcon";
 import { RankBadge } from "../RankBadge";
 import { TeamEloChart } from "./TeamEloChart";
+import { compressImageForUpload } from "@/lib/image-compress";
 
 interface TeamsManagerSectionProps {
   teams: Team[];
@@ -64,8 +65,9 @@ export function TeamsManagerSection({
   ) {
     setBusy(true);
     try {
+      const optimized = await compressImageForUpload(file, 256, 0.85);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", optimized);
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       const json = await res.json();
       if (!res.ok) {

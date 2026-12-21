@@ -75,9 +75,11 @@ export function PublicTournamentClient({
 
   useEffect(() => {
     if (isPreview) return;
+    // Immediately refresh live streamer statuses in background without blocking initial SSR paint
+    refreshData();
     const timer = setInterval(() => {
       refreshData();
-    }, 15000);
+    }, 30000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPreview]);

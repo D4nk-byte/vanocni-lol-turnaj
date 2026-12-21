@@ -1065,9 +1065,47 @@ export function deleteStreamer(id: number): boolean {
   return result.changes > 0;
 }
 
+function shortMediaHash(dataUrl: string): string {
+  let h = 2166136261;
+  const len = dataUrl.length;
+  const step = Math.max(1, Math.floor(len / 64));
+  for (let i = 0; i < len; i += step) {
+    h ^= dataUrl.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${len.toString(36)}_${(h >>> 0).toString(36)}`;
+}
+
+function toPublicMediaUrl(
+  kind: "team" | "sponsor" | "streamer",
+  id: number,
+  url: string
+): string {
+  if (!url || !url.startsWith("data:")) return url;
+  return `/api/media/${kind}/${id}?v=${shortMediaHash(url)}`;
+}
+
+export function getMediaDataUrl(
+  kind: "team" | "sponsor" | "streamer",
+  id: number
+): string | null {
+  const db = getDb();
+  const query =
+    kind === "team"
+      ? "SELECT logo_url AS url FROM teams WHERE id = ?"
+      : kind === "sponsor"
+      ? "SELECT icon_url AS url FROM sponsors WHERE id = ?"
+      : "SELECT avatar_url AS url FROM streamers WHERE id = ?";
+  const row = db.prepare(query).get(id) as { url?: string } | undefined;
+  return row?.url ?? null;
+}
+
 export function getPublicTournamentData(): TournamentData {
   const settings = getSettings();
-  const rawTeams = getTeamsWithPlayers();
+  const rawTeams = getTeamsWithPlayers().map((t) => ({
+    ...t,
+    logo_url: toPublicMediaUrl("team", t.id, t.logo_url),
+  }));
   const teams =
     settings.mode === "LOCK_IN"
       ? rawTeams.map((t) => ({
@@ -1077,8 +1115,14 @@ export function getPublicTournamentData(): TournamentData {
         }))
       : rawTeams;
   const matches = settings.mode === "LIVE" ? getMatches() : [];
-  const sponsors = getSponsors();
-  const streamers = getStreamers();
+  const sponsors = getSponsors().map((sp) => ({
+    ...sp,
+    icon_url: toPublicMediaUrl("sponsor", sp.id, sp.icon_url),
+  }));
+  const streamers = getStreamers().map((st) => ({
+    ...st,
+    avatar_url: toPublicMediaUrl("streamer", st.id, st.avatar_url),
+  }));
   return { settings, teams, matches, sponsors, streamers };
 }
 
