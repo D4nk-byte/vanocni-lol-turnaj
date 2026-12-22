@@ -77,12 +77,27 @@ export function PublicTournamentClient({
     if (isPreview) return;
     // Immediately refresh live streamer statuses in background without blocking initial SSR paint
     refreshData();
+
+    const intervalMs = data.settings.mode === "LIVE" ? 30000 : 60000;
     const timer = setInterval(() => {
+      // Never waste server bandwidth or keep free instances awake from hidden background tabs
+      if (typeof document !== "undefined" && document.hidden) return;
       refreshData();
-    }, 30000);
-    return () => clearInterval(timer);
+    }, intervalMs);
+
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        refreshData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPreview]);
+  }, [isPreview, data.settings.mode]);
 
   const effectiveMode = previewEdit?.forcedMode ?? data.settings.mode;
   const isLive = effectiveMode === "LIVE";
