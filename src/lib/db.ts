@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "fs";
 import path from "path";
+import { after } from "next/server";
 import type {
   BracketFormat,
   BracketGroup,
@@ -28,7 +29,8 @@ import {
 } from "./constants";
 import { seedInitialData } from "./seed";
 import {
-  fetchCloudSnapshot,
+  fetchCloudSnapshotTimestamp,
+  fetchCloudSnapshotWithMeta,
   isCloudSyncConfigured,
   pushCloudSnapshot,
 } from "./cloud-sync";
@@ -37,6 +39,8 @@ const globalForDb = globalThis as unknown as {
   __tournamentDb?: DatabaseSync;
   __cloudHydrated?: boolean;
   __cloudHydratingPromise?: Promise<void>;
+  __lastCloudUpdatedAt?: string | null;
+  __lastCloudCheckMs?: number;
 };
 
 function toPlain<T>(row: unknown): T {
@@ -48,6 +52,9 @@ function toPlainArray<T>(rows: unknown[]): T[] {
 }
 
 function getDatabasePath(): string {
+  if (process.env.VERCEL) {
+    return "/tmp/tournament.db";
+  }
   const configured = process.env.DATABASE_PATH || "./data/tournament.db";
   return path.isAbsolute(configured)
     ? configured
@@ -2795,16 +2802,38 @@ export function reseedDemoData(): void {
   scheduleCloudSync();
 }
 
-export async function ensureCloudHydrated(): Promise<void> {
+export async function ensureCloudHydrated(forceCheck = false): Promise<void> {
   if (!isCloudSyncConfigured()) return;
-  if (globalForDb.__cloudHydrated) return;
+
+  const isServerless = Boolean(process.env.VERCEL);
+  const nowMs = Date.now();
+
+  if (globalForDb.__cloudHydrated) {
+    // On single-container hosts (local/Render), one-time hydration is enough unless forced.
+    // On Vercel serverless, re-check Turso's updated_at timestamp (50 bytes) so all instances stay in sync.
+    if (!isServerless && !forceCheck) return;
+    if (!forceCheck && nowMs - (globalForDb.__lastCloudCheckMs ?? 0) < 3000) {
+      return;
+    }
+
+    globalForDb.__lastCloudCheckMs = nowMs;
+    const remoteUpdatedAt = await fetchCloudSnapshotTimestamp();
+    if (!remoteUpdatedAt || remoteUpdatedAt === globalForDb.__lastCloudUpdatedAt) {
+      return;
+    }
+    // Remote snapshot is newer — re-hydrate below
+    globalForDb.__cloudHydrated = false;
+    globalForDb.__cloudHydratingPromise = undefined;
+  }
 
   if (!globalForDb.__cloudHydratingPromise) {
     globalForDb.__cloudHydratingPromise = (async () => {
       try {
-        const snapshot = await fetchCloudSnapshot();
-        if (snapshot && snapshot.settings) {
-          importFullBackup(snapshot, true);
+        const res = await fetchCloudSnapshotWithMeta();
+        if (res?.snapshot && res.snapshot.settings) {
+          importFullBackup(res.snapshot, true);
+          globalForDb.__lastCloudUpdatedAt = res.updatedAt;
+          globalForDb.__lastCloudCheckMs = Date.now();
           const rulesMigrated = applyOneTimeRulesMigration(getDb(), true);
           const infoMigrated = applyOneTimeInfoMigration(getDb(), true);
           if (rulesMigrated || infoMigrated) {
@@ -2823,7 +2852,19 @@ export function scheduleCloudSync(): void {
   if (!isCloudSyncConfigured()) return;
   try {
     const snapshot = exportFullBackup();
-    void pushCloudSnapshot(snapshot);
+    const syncTask = pushCloudSnapshot(snapshot).then((updatedAt) => {
+      if (updatedAt) {
+        globalForDb.__lastCloudUpdatedAt = updatedAt;
+        globalForDb.__lastCloudCheckMs = Date.now();
+      }
+    });
+    // Keep Vercel serverless functions alive until Turso write finishes
+    try {
+      after(() => syncTask);
+    } catch {
+      // Called outside Next.js request context (e.g. CLI script)
+      void syncTask;
+    }
   } catch (err) {
     console.error("[CloudSync] Failed to prepare snapshot:", err);
   }

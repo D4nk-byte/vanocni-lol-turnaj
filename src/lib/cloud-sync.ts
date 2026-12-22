@@ -65,7 +65,27 @@ async function runTursoPipeline(
   return (await res.json()) as TursoResponse;
 }
 
-export async function fetchCloudSnapshot(): Promise<TournamentData | null> {
+export async function fetchCloudSnapshotTimestamp(): Promise<string | null> {
+  try {
+    const data = await runTursoPipeline([
+      {
+        type: "execute",
+        stmt: {
+          sql: "SELECT updated_at FROM tournament_snapshots WHERE id = 1",
+        },
+      },
+      { type: "close" },
+    ]);
+    return data?.results?.[0]?.response?.result?.rows?.[0]?.[0]?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCloudSnapshotWithMeta(): Promise<{
+  snapshot: TournamentData;
+  updatedAt: string | null;
+} | null> {
   try {
     const data = await runTursoPipeline([
       {
@@ -81,26 +101,37 @@ export async function fetchCloudSnapshot(): Promise<TournamentData | null> {
       {
         type: "execute",
         stmt: {
-          sql: "SELECT payload FROM tournament_snapshots WHERE id = 1",
+          sql: "SELECT payload, updated_at FROM tournament_snapshots WHERE id = 1",
         },
       },
       { type: "close" },
     ]);
 
-    const payloadCell =
-      data?.results?.[1]?.response?.result?.rows?.[0]?.[0]?.value;
+    const row = data?.results?.[1]?.response?.result?.rows?.[0];
+    const payloadCell = row?.[0]?.value;
+    const updatedAt = row?.[1]?.value ?? null;
     if (!payloadCell) return null;
 
-    return JSON.parse(payloadCell) as TournamentData;
+    return {
+      snapshot: JSON.parse(payloadCell) as TournamentData,
+      updatedAt,
+    };
   } catch (err) {
     console.error("[CloudSync] Failed to fetch snapshot:", err);
     return null;
   }
 }
 
-export async function pushCloudSnapshot(snapshot: TournamentData): Promise<boolean> {
+export async function fetchCloudSnapshot(): Promise<TournamentData | null> {
+  const res = await fetchCloudSnapshotWithMeta();
+  return res?.snapshot ?? null;
+}
+
+export async function pushCloudSnapshot(
+  snapshot: TournamentData
+): Promise<string | null> {
   const cfg = getTursoConfig();
-  if (!cfg) return false;
+  if (!cfg) return null;
 
   try {
     const now = new Date().toISOString();
@@ -129,9 +160,9 @@ export async function pushCloudSnapshot(snapshot: TournamentData): Promise<boole
       },
       { type: "close" },
     ]);
-    return res !== null;
+    return res !== null ? now : null;
   } catch (err) {
     console.error("[CloudSync] Failed to push snapshot:", err);
-    return false;
+    return null;
   }
 }

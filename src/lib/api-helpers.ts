@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "./auth";
+import { ensureCloudHydrated } from "./db";
 
 export async function requireAdminApi(): Promise<NextResponse | null> {
   const authed = await isAdminAuthenticated();
@@ -9,6 +10,7 @@ export async function requireAdminApi(): Promise<NextResponse | null> {
       { status: 401 }
     );
   }
+  await ensureCloudHydrated(true);
   return null;
 }
 
